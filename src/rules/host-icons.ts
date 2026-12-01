@@ -479,6 +479,24 @@ export const GAME_ICONS: Record<string, IconObject> = {
         CUT('lamp_pole', 'rectangle', 69, 80, 0.03, 0.12),
         CUT('vase', 'circle', 69, 47, 0.12, 0.12),
         CUT('rug', 'rectangle', 31, 85, 0.22, 0.04)
+    ]),
+
+    // 🎆 Hanabi — a firework burst: eight rays around a core, on a launch stick
+    hanabi: icon('firework', [
+        S('ray_n', 'rectangle', 50, 20, 0.14, 0.34),
+        S('ray_s', 'rectangle', 50, 64, 0.14, 0.34),
+        S('ray_e', 'rectangle', 72, 42, 0.34, 0.14),
+        S('ray_w', 'rectangle', 28, 42, 0.34, 0.14),
+        S('ray_ne', 'rectangle', 66, 26, 0.14, 0.32, 45),
+        S('ray_nw', 'rectangle', 34, 26, 0.14, 0.32, -45),
+        S('ray_se', 'rectangle', 66, 58, 0.14, 0.32, -45),
+        S('ray_sw', 'rectangle', 34, 58, 0.14, 0.32, 45),
+        S('spark_n', 'circle', 50, 5, 0.2, 0.2),
+        S('spark_e', 'circle', 92, 42, 0.2, 0.2),
+        S('spark_w', 'circle', 8, 42, 0.2, 0.2),
+        S('core', 'circle', 50, 42, 0.56, 0.56),
+        CUT('core_hole', 'circle', 50, 42, 0.26, 0.26),
+        S('stick', 'rectangle', 50, 90, 0.14, 0.2)
     ])
 };
 

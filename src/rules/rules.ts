@@ -1043,6 +1043,33 @@ export const MPRULES = {
         icon: '🛋️',
         minPlayers: 2,
         maxPlayers: 4
+    },
+    'hanabi': {
+        description: 'Hanabi - Cooperative Fireworks with Hidden Hands',
+        mechanics: ['Cooperative', 'Hidden Information', 'Deduction'],
+        complexity: 'low',
+        glyph: GAME_ICONS.hanabi,
+        enabled: true,
+        rules: ['lobby', 'gameshell', 'hanabi'],
+        rule: () => import('./hanabi/hanabi').then(m => m.HanabiRule),
+        icon: '🎆',
+        minPlayers: 2,
+        maxPlayers: 5
+    },
+    'hanabi-debug': {
+        description: 'Hanabi (Debug)',
+        debug: true,
+        rules: ['lobby', 'gameshell', 'hanabi', 'debugger'],
+        rule: () => Promise.all([
+            import('./debugger/debugger'),
+            import('./hanabi/hanabi')
+        ]).then(([dbg, orig]) => dbg.NewDebuggerRule('hanabi', orig.HanabiRule, {
+            HistoryBufferSize: 10,
+            HistoryInSessionStorage: true
+        })),
+        icon: '🎆',
+        minPlayers: 2,
+        maxPlayers: 5
     }
 };
 
