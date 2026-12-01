@@ -57,6 +57,17 @@ describe('Hanabi', () => {
             assert.equal(short.filter(c => c.color === 'rainbow').length, 5);
         });
 
+        it('numbers cards after the shuffle, so an id says nothing about its face', () => {
+            const g = newGame();
+            const d = g.get_data();
+            const all = [...d.deck, ...d.playerIds.reduce((h, p) => h.concat(d.hands[p].map(x => x.card)), [] as Card[])];
+            assert.equal(new Set(all.map(c => c.id)).size, 50);
+            const byId = [...all].sort((x, y) => x.id - y.id).map(c => `${c.color}${c.value}`);
+            assert.notDeepEqual(byId, buildDeck(Variant.Classic).map(c => `${c.color}${c.value}`));
+            // Ids follow the deal, whatever the cards are.
+            assert.deepEqual(d.deck.map(c => c.id), d.deck.map((_c, i) => i));
+        });
+
         it('deals 5 cards for 2-3 players and 4 for 4-5', () => {
             assert.equal(handSizeFor(2), 5);
             assert.equal(handSizeFor(3), 5);
@@ -273,6 +284,8 @@ describe('Hanabi', () => {
         it('a player never sees their own card faces until the end', () => {
             const g = newGame();
             const v = g.view_for('A');
+            assert.notStrictEqual(v.fireworks, g.get_data().fireworks, 'views must not share engine objects');
+            assert.notStrictEqual(v.discard, g.get_data().discard);
             const mine = v.players.find(p => p.id === 'A')!;
             const theirs = v.players.find(p => p.id === 'B')!;
             assert.ok(mine.cards.every(c => c.color === null && c.value === null));
@@ -323,7 +336,7 @@ describe('Hanabi', () => {
             const view0 = props(test, c0).game;
             assert.ok(view0.players.find((p: any) => p.id === c0).cards.every((c: any) => c.value === null));
             assert.ok(view0.players.find((p: any) => p.id === host).cards.every((c: any) => c.value !== null));
-            assert.equal(typeof props(test, c0).names[host], 'string');
+            assert.equal(typeof props(test, c0).people[host].name, 'string');
 
             const order = d.playerIds;
             const callAs = (pid: string, method: string, ...args: any[]) => {
@@ -339,7 +352,15 @@ describe('Hanabi', () => {
             d = readState(test.getHostData('gameState'));
             assert.equal(d.clues, 7);
             assert.equal(order[d.turnIndex], next);
-            assert.ok(props(test, next).toast.targetsMe);
+            const last = props(test, next).game.lastAction;
+            assert.equal(last.type, 'clue');
+            assert.equal(last.targetId, next);
+            assert.deepEqual(last.slots, last.touched.map((id: number) => d.hands[next].findIndex((h: any) => h.card.id === id) + 1));
+            assert.deepEqual(props(test, next).game.log.slice(-1)[0].action, last);
+            // Everyone has a lobby identity, with distinct colours.
+            const people = props(test, next).people;
+            assert.deepEqual(Object.keys(people).sort(), [...order].sort());
+            assert.equal(new Set(order.map((id: string) => people[id].accent)).size, order.length);
 
             // Out-of-turn play is rejected.
             const after = order[(d.turnIndex + 1) % 3];

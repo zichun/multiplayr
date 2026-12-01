@@ -1,132 +1,86 @@
 /**
- * HanabiViews.tsx - Lobby, table and main page for Hanabi.
+ * HanabiViews.tsx — lobby, table and main page for Hanabi.
  *
- * Table layout (top to bottom): status (clues / fuses / deck / score), fireworks,
- * last move, teammates' hands (tap one to give a clue), your own hand (tap a
- * card to play, discard or move it). UI-only staging (selected card, drafted
- * clue) lives in component state; everything authoritative comes from host props.
+ * The table, top to bottom: status, the fireworks, the last move, teammates'
+ * hands (tap one to give a clue), your own hand, and the action bar. Wide
+ * containers put teammates beside the show. UI-only staging (a selected card, a
+ * drafted clue) lives in component state; everything else comes from the host.
+ * Sounds and one-off motion are driven by changes to `game.lastAction`.
  */
 
 import * as React from 'react';
 import { ViewPropsInterface } from '../../../common/interfaces';
+import { fresh } from '../../../client/lib/game-kit/fresh';
+import { MuteToggle } from '../../../client/lib/game-kit/MuteToggle';
+import { People, PlayerInline } from '../../lobby/players';
 import {
-    Variant, VARIANT_INFO, ViewState, ViewPlayer, Clue, Phase, VALUES, MAX_CLUES,
-    clueTouches, nameableColors, colorName, ratingFor
+    Variant, VARIANT_INFO, ViewState, ViewPlayer, ViewCard, Clue, Phase, VALUES, MAX_CLUES, MAX_FUSES, BASE_COLORS, Color,
+    clueTouches, nameableColors, colorName, ratingFor, copiesOf, colorsFor
 } from '../HanabiGameState';
-import { HCard, SuitSymbol, ClueTokens, FuseTokens, Fireworks, DiscardGrid } from './HanabiBits';
-import CoinFewSound from '../../../sounds/coin_few.mp3';
-import CoinManySound from '../../../sounds/coin_many.mp3';
-import BellSound from '../../../sounds/microwave_bell.mp3';
-import SoftSound from '../../../sounds/softnotification.mp3';
-import ScratchSound from '../../../sounds/scratch.mp3';
+import sfx, { synth } from '../HanabiSound';
+import { Chip, cx, DiscardGrid, Dots, EntryLine, Fireworks, HCard, Icon, Suit, Ticker, Tokens, tone } from './HanabiBits';
+import { HanabiRulesView } from './HanabiRules';
 
 const GAME_NAME = 'Hanabi';
-
-// ===========================================================================
-// Rules
-// ===========================================================================
-
-export const HanabiRulesView: React.FC = () => (
-    <div className="hb-panel hb-rules">
-        <h3>Goal</h3>
-        <p>
-            Work together to build five fireworks, one per colour, each played in order from 1 to 5.
-            The catch: you hold your cards facing <b>away</b> from you. You can see everyone&rsquo;s cards except your own.
-        </p>
-        <h3>Your turn: do one thing</h3>
-        <ul>
-            <li>
-                <b>Give a clue</b> (spend a clue token). Pick a teammate and name <b>one colour</b> or <b>one number</b>.
-                Every card in their hand that matches is pointed out &mdash; you can&rsquo;t point at some and not others,
-                and a clue must point at least one card.
-            </li>
-            <li>
-                <b>Discard</b> a card to get a clue token back, then draw. Not allowed when all 8 tokens are available.
-            </li>
-            <li>
-                <b>Play</b> a card. If it is the next number for its colour it joins that firework.
-                If not, it is discarded and a <b>fuse burns</b>. Then draw. Finishing a firework with a 5 returns a clue token.
-            </li>
-        </ul>
-        <h3>The deck</h3>
-        <p>Each colour has three 1s, two each of 2, 3 and 4, and a single 5. Discard carefully &mdash; once all copies of a number are gone, that firework can never be finished.</p>
-        <p>Hand size: 5 cards with 2&ndash;3 players, 4 cards with 4&ndash;5 players. New cards go on the left.</p>
-        <h3>End of the game</h3>
-        <ul>
-            <li>The third fuse burns: the show is a disaster and you score 0.</li>
-            <li>All fireworks reach 5: a perfect score.</li>
-            <li>The last card is drawn: everyone, including the player who drew it, takes one final turn.</li>
-        </ul>
-        <p>Your score is the total of the top card on every firework.</p>
-        <table className="hb-rating-table">
-            <tbody>
-                <tr><td>0&ndash;5</td><td>Horrible, booed by the crowd</td></tr>
-                <tr><td>6&ndash;10</td><td>Mediocre, scattered applause</td></tr>
-                <tr><td>11&ndash;15</td><td>Honourable, but quickly forgotten</td></tr>
-                <tr><td>16&ndash;20</td><td>Excellent, the crowd is pleased</td></tr>
-                <tr><td>21&ndash;24</td><td>Extraordinary, remembered for a long time</td></tr>
-                <tr><td>25</td><td>Legendary</td></tr>
-            </tbody>
-        </table>
-        <h3>Clue memory on this table</h3>
-        <p>
-            Your own cards show what the clues so far tell you: a known colour fills the card, a known number is printed,
-            and the dots and digits underneath are what it could still be. Under teammates&rsquo; cards you see what
-            <i> they</i> know. A notch in the corner marks a card that has been clued.
-        </p>
-        <p>
-            Talking about your cards outside of clues is against the spirit of the game.
-        </p>
-    </div>
-);
 
 // ===========================================================================
 // Lobby
 // ===========================================================================
 
+interface LobbyProps extends ViewPropsInterface {
+    variant: Variant;
+    playerCount?: number;
+}
+
+const Hero: React.FC = () => (
+    <div className="hb-hero" aria-hidden="true">
+        {BASE_COLORS.map((c, i) => (
+            <span key={c} className="hb-hero-card" style={{ '--r': `${(i - 2) * 9}deg`, '--y': `${Math.abs(i - 2) * 7}px`, '--i': i } as React.CSSProperties}>
+                <HCard color={c} value={i + 1} />
+            </span>
+        ))}
+    </div>
+);
+
 const VariantPicker: React.FC<{ variant: Variant; onPick?: (v: Variant) => void }> = ({ variant, onPick }) => (
-    <div className="hb-variants">
+    <div className="hb-variants" role="radiogroup" aria-label="Deck">
         <h3>Deck</h3>
         {Object.values(Variant).map(v => (
-            <button key={v} type="button"
-                className={`hb-variant ${v === variant ? 'is-on' : ''}`}
+            <button key={v} type="button" role="radio" aria-checked={v === variant}
+                className={cx('hb-variant', v === variant && 'on')}
                 disabled={!onPick}
-                onClick={onPick ? () => onPick(v) : undefined}>
-                <span className="hb-variant-name">
-                    {v !== Variant.Classic && <SuitSymbol color="rainbow" className="c-rainbow" />}
-                    {VARIANT_INFO[v].name}
-                </span>
-                <span className="hb-variant-blurb">{VARIANT_INFO[v].blurb}</span>
+                onClick={onPick ? () => { sfx.tap(); onPick(v); } : undefined}>
+                <span className="hb-variant-suits">{colorsFor(v).map(c => <Suit key={c} color={c} size={16} />)}</span>
+                <b>{VARIANT_INFO[v].name}</b>
+                <small>{VARIANT_INFO[v].blurb}</small>
+                {v === variant && <span className="hb-tick"><Icon id="check" size={11} color="#ffffff" /></span>}
             </button>
         ))}
     </div>
 );
 
-interface LobbyProps extends ViewPropsInterface {
-    variant: Variant;
-}
+const LobbyBody: React.FC<LobbyProps & { host: boolean }> = ({ MP: mp, variant, playerCount, host }) => {
+    const n = playerCount || 1;
+    const ok = n >= 2 && n <= 5;
+    return (
+        <div className="hb-page hb-lobby">
+            <Hero />
+            {mp.getPluginView('lobby', 'SetNameWithLobby')}
+            <p className="hb-lobby-note">
+                {!ok
+                    ? (n < 2 ? 'Hanabi needs 2 to 5 players. Waiting for someone to join.' : `Hanabi is for 2 to 5 players, and there are ${n} here.`)
+                    : host ? `${n} players. Start whenever everyone is in.` : 'Waiting for the host to start.'}
+            </p>
+            <VariantPicker variant={variant || Variant.Classic} onPick={host ? (v) => mp.setVariant(v) : undefined} />
+        </div>
+    );
+};
 
 export class HanabiHostLobby extends React.Component<LobbyProps, {}> {
     public render() {
         const mp = this.props.MP;
-        const playerCount = mp.playersCount() + 1;
-        const ok = playerCount >= 2 && playerCount <= 5;
         const links = {
-            'home': {
-                'icon': 'home',
-                'label': 'Lobby',
-                'view': (
-                    <div className="hanabi-game">
-                        {mp.getPluginView('lobby', 'SetNameWithLobby')}
-                        {!ok && (
-                            <div className="hb-note">
-                                Hanabi is for 2&ndash;5 players. Currently {playerCount} in the lobby.
-                            </div>
-                        )}
-                        <VariantPicker variant={this.props.variant || Variant.Classic} onPick={(v) => mp.setVariant(v)} />
-                    </div>
-                )
-            },
+            'home': { 'icon': 'home', 'label': 'Lobby', 'view': <LobbyBody {...this.props} host={true} /> },
             'clients': { 'icon': 'users', 'label': 'Players', 'view': mp.getPluginView('lobby', 'host-roommanagement') },
             'rules': { 'icon': 'book', 'label': 'Rules', 'view': <HanabiRulesView /> }
         };
@@ -138,17 +92,7 @@ export class HanabiClientLobby extends React.Component<LobbyProps, {}> {
     public render() {
         const mp = this.props.MP;
         const links = {
-            'home': {
-                'icon': 'id-card',
-                'label': 'Lobby',
-                'view': (
-                    <div className="hanabi-game">
-                        {mp.getPluginView('lobby', 'SetNameWithLobby')}
-                        <div className="hb-note is-quiet">Waiting for the host to start&hellip;</div>
-                        <VariantPicker variant={this.props.variant || Variant.Classic} />
-                    </div>
-                )
-            },
+            'home': { 'icon': 'id-card', 'label': 'Lobby', 'view': <LobbyBody {...this.props} host={false} /> },
             'rules': { 'icon': 'book', 'label': 'Rules', 'view': <HanabiRulesView /> }
         };
         return mp.getPluginView('gameshell', 'HostShell-Main', { 'gameName': GAME_NAME, 'links': links });
@@ -161,11 +105,9 @@ export class HanabiClientLobby extends React.Component<LobbyProps, {}> {
 
 export interface HanabiProps extends ViewPropsInterface {
     game: ViewState;
-    names: { [id: string]: string };
-    accents: { [id: string]: string };
+    people: People;
     myId: string;
     isHost: boolean;
-    toast: any;
 }
 
 interface TableState {
@@ -177,11 +119,27 @@ interface TableState {
 const sameClue = (a: Clue | null, b: Clue) =>
     !!a && a.kind === b.kind && (a.kind === 'color' ? a.color === (b as any).color : a.value === (b as any).value);
 
-const PlayerTag: React.FC<{ name: string; accent: string; active?: boolean; you?: boolean }> = ({ name, accent, active, you }) => (
-    <span className={`hb-tag ${active ? 'is-active' : ''}`} style={{ '--accent': accent } as React.CSSProperties}>
-        <span className="hb-tag-dot" />
-        {name}{you ? ' (you)' : ''}
-    </span>
+const clueLabel = (c: Clue, n: number) =>
+    c.kind === 'color' ? `${n} ${colorName(c.color)}` : `${n === 1 ? 'one' : n} ${c.value}${n === 1 ? '' : 's'}`;
+
+/** The latest move, for as long as its animation should play on this screen. */
+const liveAction = (p: HanabiProps) => {
+    const a = p.game.lastAction;
+    return a && fresh(p.myId, `${p.game.gameId}-a${a.id}`) ? a : null;
+};
+
+const Status: React.FC<HanabiProps> = ({ game: g }) => (
+    <div className="hb-status hb-panel">
+        <Tokens kind="clue" n={g.clues} />
+        <Tokens kind="fuse" n={g.fuses} />
+        <span className={cx('hb-stat', g.deckSize <= 5 && 'low')} title={`${g.deckSize} cards left in the deck`}>
+            <Icon id="deck" size={18} /><b key={g.deckSize}>{g.deckSize}</b>
+        </span>
+        <span className="hb-stat score" title={`Score ${g.score} of ${g.maxScore}`}>
+            <Icon id="burst" size={20} /><b key={g.score}>{g.score}</b><small>/{g.maxScore}</small>
+            <span className="hb-meter"><i style={{ width: `${100 * g.score / g.maxScore}%` }} /></span>
+        </span>
+    </div>
 );
 
 export class HanabiTable extends React.Component<HanabiProps, TableState> {
@@ -191,12 +149,17 @@ export class HanabiTable extends React.Component<HanabiProps, TableState> {
     }
 
     public componentDidUpdate(prev: HanabiProps) {
+        const g = this.props.game;
+        if (prev.game.gameId !== g.gameId) {
+            this.setState({ selectedCard: null, target: null, clue: null });
+            return;
+        }
         const a = prev.game.lastAction ? prev.game.lastAction.id : 0;
-        const b = this.props.game.lastAction ? this.props.game.lastAction.id : 0;
+        const b = g.lastAction ? g.lastAction.id : 0;
         if (a !== b) {
-            const mine = this.props.game.players.find(p => p.id === this.props.myId);
-            const stillHeld = mine && mine.cards.some(c => c.id === this.state.selectedCard);
-            this.setState({ target: null, clue: null, selectedCard: stillHeld ? this.state.selectedCard : null });
+            const mine = g.players.find(p => p.id === this.props.myId);
+            const held = mine && mine.cards.some(c => c.id === this.state.selectedCard);
+            this.setState({ target: null, clue: null, selectedCard: held ? this.state.selectedCard : null });
         }
     }
 
@@ -205,168 +168,186 @@ export class HanabiTable extends React.Component<HanabiProps, TableState> {
         return g.phase === Phase.Playing && g.currentPlayerId === this.props.myId;
     }
 
+    private canClue(): boolean {
+        return this.myTurn() && this.props.game.clues > 0;
+    }
+
     private pickTarget(pid: string) {
-        if (!this.myTurn() || this.props.game.clues <= 0) return;
+        if (!this.canClue()) return;
+        sfx.tap();
         this.setState({ target: this.state.target === pid ? null : pid, clue: null, selectedCard: null });
     }
 
-    private renderStatus() {
+    /** Tapping a teammate's card drafts its colour, then its number, then nothing. */
+    private tapTheirCard(pid: string, card: ViewCard) {
+        if (!this.canClue()) return;
         const g = this.props.game;
-        const { names, myId } = this.props;
-        const turnName = g.currentPlayerId === myId ? 'Your turn' : `${names[g.currentPlayerId]}'s turn`;
+        const color = card.color as Color;
+        const options: Clue[] = [];
+        if (nameableColors(g.variant).indexOf(color) !== -1) options.push({ kind: 'color', color });
+        options.push({ kind: 'value', value: card.value as number });
+        const at = this.state.target === pid ? options.findIndex(o => sameClue(this.state.clue, o)) : -1;
+        sfx.tap();
+        this.setState({ target: pid, clue: options[at + 1] || null, selectedCard: null });
+    }
+
+    private ringFor(pid: string, cardId: number): string | null {
+        const { game: g, people } = this.props;
+        const a = g.lastAction;
+        if (!a || a.type !== 'clue' || a.targetId !== pid || !a.touched || a.touched.indexOf(cardId) === -1) return null;
+        return people[a.playerId] ? people[a.playerId].accent : '#f0a93b';
+    }
+
+    private isNew(cardId: number): boolean {
+        return fresh(this.props.myId, `${this.props.game.gameId}-c${cardId}`, 1200);
+    }
+
+    private renderTeammate(p: ViewPlayer) {
+        const { game: g, people } = this.props;
+        const { target, clue } = this.state;
+        const who = people[p.id];
+        const isTarget = target === p.id;
+        const acting = g.currentPlayerId === p.id;
+        const canClue = this.canClue();
         return (
-            <div className="hb-status">
-                <ClueTokens clues={g.clues} />
-                <FuseTokens fuses={g.fuses} />
-                <div className="hb-stat"><span className="hb-stat-label">Deck</span><b>{g.deckSize}</b></div>
-                <div className="hb-stat"><span className="hb-stat-label">Score</span><b>{g.score}<small>/{g.maxScore}</small></b></div>
-                <div className={`hb-turn ${this.myTurn() ? 'is-mine' : ''}`}>
-                    {turnName}
+            <div key={p.id} className={cx('hb-seat hb-panel', isTarget && 'is-target', acting && 'is-acting', `n${p.cards.length > 4 ? 5 : 4}`)}
+                style={{ '--acc': who ? who.accent : '#c9c3dd' } as React.CSSProperties}>
+                <div className="hb-seat-head">
+                    <PlayerInline p={who} size={28} />
+                    {acting && <Dots />}
+                    {canClue && (
+                        <button type="button" className={cx('hb-btn small', isTarget ? 'ghost' : 'tint hb-cluebtn')} onClick={() => this.pickTarget(p.id)}
+                            aria-label={isTarget ? 'Cancel' : `Give ${who ? who.name : 'them'} a clue`}>
+                            {isTarget ? 'Cancel' : <><Icon id="clue" size={15} bg="#e6f0fb" /><span>Clue</span></>}
+                        </button>
+                    )}
+                </div>
+                <div className="hb-hand">
+                    {p.cards.map((c, i) => {
+                        const hit = isTarget && !!clue && clueTouches(g.variant, c as any, clue);
+                        return (
+                            <HCard key={c.id} color={c.color} value={c.value} know={c.know} colors={g.colors} index={i}
+                                ring={isTarget && clue ? null : this.ringFor(p.id, c.id)} deal={this.isNew(c.id)}
+                                preview={hit} dim={isTarget && !!clue && !hit}
+                                label={`${colorName(c.color as Color)} ${c.value}`}
+                                onClick={canClue ? () => this.tapTheirCard(p.id, c) : undefined} />
+                        );
+                    })}
+                </div>
+                {isTarget && this.renderClueBar(p)}
+            </div>
+        );
+    }
+
+    private renderClueBar(p: ViewPlayer) {
+        const g = this.props.game;
+        const { clue } = this.state;
+        const name = this.props.people[p.id] ? this.props.people[p.id].name : 'them';
+        const count = (c: Clue) => p.cards.filter(card => clueTouches(g.variant, card as any, c)).length;
+        const option = (c: Clue, key: string, label: React.ReactNode, text: string) => {
+            const n = count(c);
+            const on = sameClue(clue, c);
+            return (
+                <button key={key} type="button" className={cx('hb-opt', c.kind, on && 'on')}
+                    style={c.kind === 'color' ? tone(c.color) : undefined}
+                    disabled={n === 0} aria-pressed={on} aria-label={`${text}, points at ${n}`}
+                    onClick={() => { sfx.tap(); this.setState({ clue: on ? null : c }); }}>
+                    {label}
+                </button>
+            );
+        };
+        return (
+            <div className="hb-cluebar">
+                <div className="hb-opts">
+                    {nameableColors(g.variant).map(color => option({ kind: 'color', color }, color, <Suit color={color} size={24} />, colorName(color)))}
+                </div>
+                <div className="hb-opts">
+                    {VALUES.map(value => option({ kind: 'value', value }, `v${value}`, value, `${value}s`))}
+                </div>
+                <button type="button" className="hb-btn primary block" disabled={!clue}
+                    onClick={() => clue && this.props.MP.giveClue(p.id, clue)}>
+                    {clue ? <><Icon id="clue" size={17} color="#ffffff" bg="#5b5396" />Tell {name}: {clueLabel(clue, count(clue))}</> : 'Pick a colour or a number'}
+                </button>
+            </div>
+        );
+    }
+
+    private renderMine(me: ViewPlayer) {
+        const { game: g, people, MP: mp } = this.props;
+        const { selectedCard } = this.state;
+        const mine = this.myTurn();
+        const slot = me.cards.findIndex(c => c.id === selectedCard);
+        const full = g.clues >= MAX_CLUES;
+        const who = people[me.id];
+        const select = (id: number) => {
+            sfx.tap();
+            this.setState({ selectedCard: selectedCard === id ? null : id, target: null, clue: null });
+        };
+
+        let hint: React.ReactNode;
+        if (!mine) hint = <><PlayerInline p={people[g.currentPlayerId]} size={22} /><span>is choosing</span><Dots /></>;
+        else if (g.clues === 0) hint = <span><b>Your turn.</b> No clue tokens left, so play or discard a card.</span>;
+        else if (full) hint = <span><b>Your turn.</b> Tap a card to play it, or a teammate to give a clue.</span>;
+        else hint = <span><b>Your turn.</b> Tap a card to play or discard it, or a teammate to give a clue.</span>;
+
+        return (
+            <div className={cx('hb-mine hb-panel', mine && 'is-acting')} style={{ '--acc': who ? who.accent : '#c9c3dd' } as React.CSSProperties}>
+                <div className="hb-seat-head">
+                    <PlayerInline p={who} size={28}>Your hand</PlayerInline>
                     {g.finalTurnsLeft !== null && (
-                        <span className="hb-final">Final round &middot; {g.finalTurnsLeft} turn{g.finalTurnsLeft === 1 ? '' : 's'} left</span>
+                        <span className="hb-final"><Icon id="hourglass" size={14} bg="#fdeedd" />{g.finalTurnsLeft === 1 ? 'Last turn' : `${g.finalTurnsLeft} turns left`}</span>
+                    )}
+                </div>
+                <div className="hb-hand big">
+                    {me.cards.map((c, i) => (
+                        <HCard key={c.id} color={null} value={null} know={c.know} colors={g.colors} index={i}
+                            selected={selectedCard === c.id} ring={this.ringFor(me.id, c.id)} deal={this.isNew(c.id)}
+                            label={`Your card in slot ${i + 1}`}
+                            onClick={() => select(c.id)} />
+                    ))}
+                </div>
+                <div className={cx('hb-action', mine && 'mine')}>
+                    {slot === -1 ? <p className="hb-hint">{hint}</p> : (
+                        <div className="hb-action-row" key={selectedCard}>
+                            <button type="button" className="hb-btn round" disabled={slot === 0} aria-label="Move this card left"
+                                onClick={() => { sfx.move(); mp.moveCard(selectedCard, slot - 1); }}><Icon id="left" size={16} /></button>
+                            <button type="button" className="hb-btn primary grow" disabled={!mine} onClick={() => mp.playCard(selectedCard)}>
+                                <Icon id="play" size={18} color="#ffffff" bg="#5b5396" />Play
+                            </button>
+                            <button type="button" className="hb-btn tint grow" disabled={!mine || full} onClick={() => mp.discardCard(selectedCard)}>
+                                <Icon id="discard" size={17} />Discard
+                            </button>
+                            <button type="button" className="hb-btn round" disabled={slot === me.cards.length - 1} aria-label="Move this card right"
+                                onClick={() => { sfx.move(); mp.moveCard(selectedCard, slot + 1); }}><Icon id="right" size={16} /></button>
+                            <p className="hb-hint small">
+                                {!mine ? 'Not your turn yet. You can still rearrange your hand.'
+                                    : full ? 'All 8 clue tokens are available, so you can’t discard.'
+                                        : <>Discarding brings back <span className="hb-gain clue">+1<Icon id="clue" size={13} /></span></>}
+                            </p>
+                        </div>
                     )}
                 </div>
             </div>
         );
     }
 
-    private renderLastMove() {
-        const g = this.props.game;
-        const last = [...g.log].reverse().find(e => e.kind !== 'info');
-        if (!last) return <div className="hb-last is-empty">No moves yet.</div>;
-        return <div className={`hb-last k-${last.kind}`}>{last.text}</div>;
-    }
-
-    private renderTeammate(p: ViewPlayer) {
-        const g = this.props.game;
-        const { names, accents } = this.props;
-        const { target, clue } = this.state;
-        const isTarget = target === p.id;
-        const flashIds = g.lastAction && g.lastAction.type === 'clue' && g.lastAction.targetId === p.id
-            ? g.lastAction.touched || [] : [];
-        const canClue = this.myTurn() && g.clues > 0;
-        return (
-            <div key={p.id}
-                className={`hb-seat ${isTarget ? 'is-target' : ''} ${canClue ? 'is-cluable' : ''} ${g.currentPlayerId === p.id ? 'is-active' : ''}`}>
-                <button type="button" className="hb-seat-head" onClick={() => this.pickTarget(p.id)} disabled={!canClue}>
-                    <PlayerTag name={names[p.id]} accent={accents[p.id]} active={g.currentPlayerId === p.id} />
-                    {canClue && <span className="hb-seat-hint">{isTarget ? 'Cancel' : 'Give clue'}</span>}
-                </button>
-                <div className="hb-hand">
-                    {p.cards.map(c => (
-                        <HCard key={c.id} color={c.color} value={c.value} know={c.know} colors={g.colors}
-                            size="md" showKnowledge={true}
-                            flash={flashIds.indexOf(c.id) !== -1}
-                            preview={isTarget && !!clue && clueTouches(g.variant, c as any, clue)}
-                            dim={isTarget && !!clue && !clueTouches(g.variant, c as any, clue)}
-                            onClick={canClue ? () => this.pickTarget(p.id) : undefined} />
-                    ))}
-                </div>
-                {isTarget && this.renderCluePanel(p)}
-            </div>
-        );
-    }
-
-    private renderCluePanel(p: ViewPlayer) {
-        const g = this.props.game;
-        const mp = this.props.MP;
-        const { clue } = this.state;
-        const count = (c: Clue) => p.cards.filter(card => clueTouches(g.variant, card as any, c)).length;
-        const option = (c: Clue, label: React.ReactNode, cls: string) => {
-            const n = count(c);
-            return (
-                <button key={cls} type="button"
-                    className={`hb-clue-btn ${cls} ${sameClue(clue, c) ? 'is-on' : ''}`}
-                    disabled={n === 0}
-                    onClick={() => this.setState({ clue: sameClue(clue, c) ? null : c })}>
-                    {label}
-                </button>
-            );
-        };
-        const n = clue ? count(clue) : 0;
-        return (
-            <div className="hb-clue-panel">
-                <div className="hb-clue-row">
-                    {nameableColors(g.variant).map(color =>
-                        option({ kind: 'color', color }, <SuitSymbol color={color} />, `c-${color}`))}
-                </div>
-                <div className="hb-clue-row">
-                    {VALUES.map(value => option({ kind: 'value', value }, value, `v-${value}`))}
-                </div>
-                <button type="button" className="hb-btn is-primary is-block" disabled={!clue}
-                    onClick={() => clue && mp.giveClue(p.id, clue)}>
-                    {clue
-                        ? `Tell ${this.props.names[p.id]}: ${n === 1 ? 'this card is' : `these ${n} cards are`} ${clue.kind === 'color' ? colorName(clue.color) : `${clue.value}${n === 1 ? '' : 's'}`}`
-                        : 'Pick a colour or number'}
-                </button>
-            </div>
-        );
-    }
-
-    private renderMyHand(me: ViewPlayer) {
-        const g = this.props.game;
-        const mp = this.props.MP;
-        const { selectedCard } = this.state;
-        const myTurn = this.myTurn();
-        const flashIds = g.lastAction && g.lastAction.type === 'clue' && g.lastAction.targetId === me.id
-            ? g.lastAction.touched || [] : [];
-        const slot = me.cards.findIndex(c => c.id === selectedCard);
-        const select = (id: number) => this.setState({ selectedCard: selectedCard === id ? null : id, target: null, clue: null });
-        return (
-            <div className={`hb-seat is-me ${myTurn ? 'is-active' : ''}`}>
-                <div className="hb-seat-head is-static">
-                    <PlayerTag name={this.props.names[me.id]} accent={this.props.accents[me.id]} active={myTurn} you={true} />
-                    <span className="hb-seat-hint">{selectedCard === null ? (myTurn ? 'Tap a card to play or discard' : 'Tap a card to move it') : `Slot ${slot + 1}`}</span>
-                </div>
-                <div className="hb-hand is-mine">
-                    {me.cards.map(c => (
-                        <HCard key={c.id} color={null} value={null} know={c.know} colors={g.colors} size="lg"
-                            selected={selectedCard === c.id}
-                            flash={flashIds.indexOf(c.id) !== -1}
-                            onClick={() => select(c.id)} />
-                    ))}
-                </div>
-                {selectedCard !== null && slot !== -1 && (
-                    <div className="hb-actions">
-                        <button type="button" className="hb-btn is-icon" disabled={slot === 0}
-                            onClick={() => mp.moveCard(selectedCard, slot - 1)} aria-label="Move left">&larr;</button>
-                        <button type="button" className="hb-btn is-primary" disabled={!myTurn}
-                            onClick={() => mp.playCard(selectedCard)}>Play</button>
-                        <button type="button" className="hb-btn" disabled={!myTurn || g.clues >= MAX_CLUES}
-                            title={g.clues >= MAX_CLUES ? 'All clue tokens are available' : ''}
-                            onClick={() => mp.discardCard(selectedCard)}>Discard</button>
-                        <button type="button" className="hb-btn is-icon" disabled={slot === me.cards.length - 1}
-                            onClick={() => mp.moveCard(selectedCard, slot + 1)} aria-label="Move right">&rarr;</button>
-                    </div>
-                )}
-                {myTurn && g.clues >= MAX_CLUES && selectedCard !== null && (
-                    <div className="hb-hint">All 8 clue tokens are available, so you can&rsquo;t discard &mdash; give a clue or play.</div>
-                )}
-                {myTurn && g.clues === 0 && (
-                    <div className="hb-hint">No clue tokens left &mdash; play or discard a card.</div>
-                )}
-            </div>
-        );
-    }
-
     public render() {
-        const g = this.props.game;
-        const { myId } = this.props;
+        const { game: g, myId, people } = this.props;
         const idx = g.players.findIndex(p => p.id === myId);
         // Teammates in turn order, starting with whoever plays after me.
-        const others = idx === -1 ? g.players
-            : [...g.players.slice(idx + 1), ...g.players.slice(0, idx)];
-        const me = idx === -1 ? null : g.players[idx];
-        const justPlayed = g.lastAction && g.lastAction.type === 'play' && g.lastAction.success ? g.lastAction.card : null;
+        const others = idx === -1 ? g.players : [...g.players.slice(idx + 1), ...g.players.slice(0, idx)];
+        const live = liveAction(this.props);
         return (
-            <div className="hanabi-game">
-                {this.renderStatus()}
-                <Fireworks colors={g.colors} fireworks={g.fireworks} justPlayed={justPlayed} />
-                {this.renderLastMove()}
-                <div className="hb-seats">
-                    {others.map(p => this.renderTeammate(p))}
+            <div className="hb-page hb-table">
+                <div className="hb-cols">
+                    <div className="hb-show">
+                        <Status {...this.props} />
+                        <Fireworks key={live ? live.id : 'still'} colors={g.colors} fireworks={g.fireworks} live={live} />
+                        <Ticker a={g.lastAction} first={g.currentPlayerId} people={people} me={myId} players={g.players.length} />
+                    </div>
+                    <div className="hb-seats">{others.map(p => this.renderTeammate(p))}</div>
+                    {idx !== -1 && this.renderMine(g.players[idx])}
                 </div>
-                {me && this.renderMyHand(me)}
             </div>
         );
     }
@@ -379,65 +360,77 @@ export class HanabiTable extends React.Component<HanabiProps, TableState> {
 export const HanabiDiscardsView: React.FC<{ game: ViewState }> = ({ game }) => {
     const sorted = [...game.discard].sort((a, b) =>
         game.colors.indexOf(a.color) - game.colors.indexOf(b.color) || a.value - b.value);
+    const lost = game.colors.filter(c => VALUES.some(v => v > game.fireworks[c]
+        && game.discard.filter(d => d.color === c && d.value === v).length >= copiesOf(game.variant, c, v)));
     return (
-        <div className="hb-panel">
-            <h3>Cards left</h3>
-            <p className="hb-muted">
-                Each pip is one copy: hollow pips are discarded. <span className="hb-key is-critical">Last copy</span>{' '}
-                <span className="hb-key is-lost">Can no longer be played</span>{' '}
-                <span className="hb-key is-played">On the firework</span>
-            </p>
-            <DiscardGrid variant={game.variant} colors={game.colors} discard={game.discard} fireworks={game.fireworks} />
-            <h3>Discard pile ({game.discard.length})</h3>
-            {sorted.length === 0 ? <p className="hb-muted">Nothing discarded yet.</p> : (
-                <div className="hb-discard-pile">
-                    {sorted.map(c => <HCard key={c.id} color={c.color} value={c.value} size="sm" />)}
-                </div>
-            )}
+        <div className="hb-page">
+            <div className="hb-panel">
+                <h3>Still to come</h3>
+                <p className="hb-key">
+                    <span><i className="hb-pips"><i className="on" /><i /></i> copies left</span>
+                    <span className="critical">last copy</span>
+                    <span className="played"><Icon id="check" size={11} /> played</span>
+                    <span className="lost"><Icon id="cross" size={9} /> can&rsquo;t be played</span>
+                </p>
+                <DiscardGrid variant={game.variant} colors={game.colors} discard={game.discard} fireworks={game.fireworks} />
+                {lost.length > 0 && (
+                    <p className="hb-muted hb-inline">Can&rsquo;t be finished any more: {lost.map(c => <Suit key={c} color={c} size={18} />)}</p>
+                )}
+            </div>
+            <div className="hb-panel">
+                <h3>Discarded <small>{game.discard.length}</small></h3>
+                {sorted.length === 0 ? <p className="hb-muted">Nothing yet.</p> : (
+                    <div className="hb-pile">{sorted.map(c => <Chip key={c.id} color={c.color} value={c.value} size={18} />)}</div>
+                )}
+            </div>
         </div>
     );
 };
 
-export const HanabiLogView: React.FC<{ game: ViewState }> = ({ game }) => (
-    <div className="hb-panel">
-        <h3>Log</h3>
-        <ol className="hb-log">
-            {[...game.log].reverse().map(e => (
-                <li key={e.id} className={`k-${e.kind}`}>
-                    <span className="hb-log-turn">{e.turn + 1}</span>{e.text}
-                </li>
-            ))}
-        </ol>
+export const HanabiLogView: React.FC<HanabiProps> = ({ game, people, myId }) => (
+    <div className="hb-page">
+        <div className="hb-panel">
+            <h3>Log</h3>
+            <ol className="hb-log">
+                {[...game.log].reverse().map(e => (
+                    <li key={e.id} className={e.kind}>
+                        <span className="hb-log-turn">{e.turn + 1}</span>
+                        <span className="hb-log-line"><EntryLine e={e} people={people} me={myId} players={game.players.length} /></span>
+                    </li>
+                ))}
+            </ol>
+        </div>
     </div>
 );
 
 export const HanabiGameOverView: React.FC<HanabiProps> = (props) => {
-    const g = props.game;
-    const mp = props.MP;
-    const headline = g.result === 'fuses' ? 'Kaboom.' : g.result === 'perfect' ? 'Perfect show!' : 'The show is over';
+    const { game: g, people, myId, MP: mp } = props;
+    const headline = g.result === 'fuses' ? 'The show fizzles out' : g.result === 'perfect' ? 'A perfect show' : 'The show is over';
+    const isNew = fresh(myId, `${g.gameId}-over`, 6000);
     return (
-        <div className="hanabi-game">
-            <div className={`hb-gameover r-${g.result}`}>
+        <div className="hb-page hb-over">
+            <div className={cx('hb-panel hb-result', String(g.result))}>
                 <h2>{headline}</h2>
-                <div className="hb-final-score">{g.score}<small>/{g.maxScore}</small></div>
+                <div className="hb-result-score"><b>{g.score}</b><small>/{g.maxScore}</small></div>
+                <span className="hb-meter wide"><i style={{ width: `${100 * g.score / g.maxScore}%` }} /></span>
                 <p>{g.result === 'fuses' ? 'The third fuse burned, so the fireworks score nothing.' : ratingFor(g.score, g.maxScore)}</p>
-                {props.isHost && (
-                    <div className="hb-btn-row">
-                        <button type="button" className="hb-btn is-primary" onClick={() => mp.restartGame()}>Play again</button>
-                        <button type="button" className="hb-btn" onClick={() => mp.backToLobby()}>Back to lobby</button>
-                    </div>
-                )}
+                {props.isHost
+                    ? (
+                        <div className="hb-btns">
+                            <button type="button" className="hb-btn primary" onClick={() => mp.restartGame()}>Play again</button>
+                            <button type="button" className="hb-btn ghost" onClick={() => mp.backToLobby()}>Back to lobby</button>
+                        </div>
+                    )
+                    : <p className="hb-muted">Waiting for the host to start another show.</p>}
             </div>
-            <Fireworks colors={g.colors} fireworks={g.fireworks} />
+            <Fireworks colors={g.colors} fireworks={g.fireworks} finale={isNew && g.result !== 'fuses'} />
+            <Ticker a={g.lastAction} first={g.currentPlayerId} people={people} me={myId} players={g.players.length} />
             <div className="hb-seats">
                 {g.players.map(p => (
-                    <div key={p.id} className="hb-seat">
-                        <div className="hb-seat-head is-static">
-                            <PlayerTag name={props.names[p.id]} accent={props.accents[p.id]} you={p.id === props.myId} />
-                        </div>
-                        <div className="hb-hand">
-                            {p.cards.map(c => <HCard key={c.id} color={c.color} value={c.value} size="md" />)}
-                        </div>
+                    <div key={p.id} className={cx('hb-seat hb-panel', `n${p.cards.length > 4 ? 5 : 4}`)}
+                        style={{ '--acc': people[p.id] ? people[p.id].accent : '#c9c3dd' } as React.CSSProperties}>
+                        <div className="hb-seat-head"><PlayerInline p={people[p.id]} me={p.id === myId} size={28} /></div>
+                        <div className="hb-hand">{p.cards.map((c, i) => <HCard key={c.id} color={c.color} value={c.value} index={i} />)}</div>
                     </div>
                 ))}
             </div>
@@ -445,62 +438,98 @@ export const HanabiGameOverView: React.FC<HanabiProps> = (props) => {
     );
 };
 
+const SettingsView: React.FC<HanabiProps> = ({ isHost, MP: mp, game }) => (
+    <div className="hb-page hb-settings">
+        <div className="hb-panel">
+            <h3>Sound</h3>
+            <MuteToggle synth={synth} className="hb-btn tint" label={true} />
+        </div>
+        <div className="hb-panel">
+            <h3>Deck</h3>
+            <p className="hb-inline">{game.colors.map(c => <Suit key={c} color={c} size={18} />)}<b>{VARIANT_INFO[game.variant].name}</b></p>
+            <p className="hb-muted">{VARIANT_INFO[game.variant].blurb}</p>
+        </div>
+        {isHost && (
+            <div className="hb-panel">
+                <h3>Host</h3>
+                <div className="hb-btns">
+                    <button type="button" className="hb-btn" onClick={() => { if (window.confirm('Deal a fresh game with the same players?')) mp.restartGame(); }}>Restart game</button>
+                    <button type="button" className="hb-btn ghost" onClick={() => { if (window.confirm('End this game and go back to the lobby?')) mp.backToLobby(); }}>Back to lobby</button>
+                </div>
+            </div>
+        )}
+    </div>
+);
+
 // ===========================================================================
 // Main page (gameshell wrapper)
 // ===========================================================================
 
 export class HanabiMainPage extends React.Component<HanabiProps, {}> {
+    private timers: any[] = [];
+
+    private later(fn: () => void, ms: number) {
+        this.timers.push(setTimeout(fn, ms));
+    }
+
+    public componentDidUpdate(prev: HanabiProps) {
+        const a = prev.game, b = this.props.game;
+        if (!a || !b) return;
+        const me = this.props.myId;
+        if (a.gameId !== b.gameId) {
+            if (b.currentPlayerId === me) this.later(() => sfx.turn(), 900);
+            return;
+        }
+        const move = b.lastAction;
+        if (!move || (a.lastAction && a.lastAction.id === move.id)) return;
+
+        if (move.type === 'clue') sfx.clue(move.touched ? move.touched.length : 1);
+        else if (move.type === 'discard') sfx.discard();
+        else if (move.success && move.card) sfx.launch(move.card.value, !!move.complete);
+        else sfx.misplay();
+
+        if (b.phase === Phase.Over) {
+            this.later(() => (b.result === 'fuses' ? sfx.lose() : sfx.finale(b.score >= b.maxScore * 0.8)), 1000);
+            return;
+        }
+        if (a.finalTurnsLeft === null && b.finalTurnsLeft !== null) this.later(() => sfx.lastRound(), 700);
+        if (b.currentPlayerId === me) this.later(() => sfx.turn(), 1100);
+    }
+
+    public componentWillUnmount() {
+        this.timers.forEach(t => clearTimeout(t));
+    }
+
     public render() {
         const mp = this.props.MP;
         const g = this.props.game;
-        if (!g || !this.props.names) return null;
+        if (!g || !this.props.people) return null;
         const over = g.phase === Phase.Over;
         const myTurn = !over && g.currentPlayerId === this.props.myId;
 
         const links: any = {
             'home': {
-                'icon': 'rocket', 'label': 'Table',
+                'icon': 'rocket', 'label': over ? 'Result' : 'Show',
                 'view': over ? <HanabiGameOverView {...this.props} /> : <HanabiTable {...this.props} />
             },
             'discards': { 'icon': 'trash', 'label': 'Discards', 'view': <HanabiDiscardsView game={g} /> },
-            'log': { 'icon': 'scroll', 'label': 'Log', 'view': <HanabiLogView game={g} /> },
-            'rules': { 'icon': 'book', 'label': 'Rules', 'view': <HanabiRulesView /> }
+            'log': { 'icon': 'scroll', 'label': 'Log', 'view': <HanabiLogView {...this.props} /> },
+            'rules': { 'icon': 'book', 'label': 'Rules', 'view': <HanabiRulesView /> },
+            'settings': { 'icon': 'cogs', 'label': 'Settings', 'view': <SettingsView {...this.props} /> }
         };
 
-        if (this.props.isHost) {
-            links['settings'] = {
-                'icon': 'cogs', 'label': 'Host',
-                'view': (
-                    <div className="hb-panel hb-center">
-                        <h3>Host controls</h3>
-                        <p className="hb-muted">Restarting deals a fresh game with the same players and deck.</p>
-                        <div className="hb-btn-row is-center">
-                            <button type="button" className="hb-btn is-danger" onClick={() => mp.restartGame()}>Restart game</button>
-                            <button type="button" className="hb-btn" onClick={() => mp.backToLobby()}>Back to lobby</button>
-                        </div>
-                    </div>
-                )
-            };
-        }
-
-        const toast = this.props.toast;
-        let toastNotification = null;
-        if (toast) {
-            const sound = toast.kind === 'misplay' ? ScratchSound
-                : myTurn ? BellSound
-                    : toast.kind === 'play' ? CoinFewSound
-                        : toast.kind === 'clue' && toast.targetsMe ? CoinManySound
-                            : SoftSound;
-            toastNotification = { ...toast, sound };
-        }
-
-        const topBar = over ? `Score ${g.score}/${g.maxScore}` : `💡${g.clues} · 🔥${g.fuses} · ${g.score}/${g.maxScore}`;
         return mp.getPluginView('gameshell', 'HostShell-Main', {
             'links': links,
             'gameName': GAME_NAME,
-            'topBarContent': topBar,
-            'roomClassName': myTurn ? 'attention-bg' : '',
-            'toastNotification': toastNotification
+            'topBarContent': (
+                <span className="hb-topbar">
+                    {!over && <span title="Clue tokens"><Icon id="clue" size={15} color="#ffffff" bg="#353535" />{g.clues}</span>}
+                    {!over && <span title={`Fuses left of ${MAX_FUSES}`}><Icon id="fuse" size={15} color="#ffffff" bg="#353535" />{g.fuses}</span>}
+                    <span title="Score"><Icon id="burst" size={16} color="#ffffff" bg="#353535" />{g.score}</span>
+                    <MuteToggle synth={synth} />
+                </span>
+            ),
+            'roomClassName': myTurn ? 'attention-bg' : ''
         });
     }
 }

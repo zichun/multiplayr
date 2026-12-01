@@ -20,26 +20,22 @@ export type ShopType =
 export interface ShopInfo {
     id: ShopType;
     name: string;
-    short: string;      // compact label for tiny board cells
-    glyph: string;      // icon-replacement emoji
     max: 3 | 4 | 5 | 6; // size of a complete business
-    color: string;      // tile background
-    ink: string;        // text colour on the tile
 }
 
 export const SHOPS: Record<ShopType, ShopInfo> = {
-    photo:        { id: 'photo',        name: 'Photo',         short: 'PHO', glyph: '📷', max: 3, color: '#9fd9a6', ink: '#123d1a' },
-    teahouse:     { id: 'teahouse',     name: 'Tea House',     short: 'TEA', glyph: '🍵', max: 3, color: '#6cc17a', ink: '#0d3315' },
-    seafood:      { id: 'seafood',      name: 'Seafood',       short: 'SEA', glyph: '🦐', max: 3, color: '#3fa257', ink: '#ffffff' },
-    jewellery:    { id: 'jewellery',    name: 'Jewellery',     short: 'JWL', glyph: '💍', max: 4, color: '#9cc8f0', ink: '#0d2c4d' },
-    tropicalfish: { id: 'tropicalfish', name: 'Tropical Fish', short: 'FSH', glyph: '🐠', max: 4, color: '#5ba3e0', ink: '#08223d' },
-    florist:      { id: 'florist',      name: 'Florist',       short: 'FLO', glyph: '🌸', max: 4, color: '#2f72b8', ink: '#ffffff' },
-    takeout:      { id: 'takeout',      name: 'Take Out',      short: 'TKO', glyph: '🥡', max: 5, color: '#f3a28f', ink: '#4a130a' },
-    laundry:      { id: 'laundry',      name: 'Laundry',       short: 'LDY', glyph: '🧺', max: 5, color: '#e66a52', ink: '#2e0a04' },
-    dimsum:       { id: 'dimsum',       name: 'Dim Sum',       short: 'DIM', glyph: '🥟', max: 5, color: '#c0392b', ink: '#ffffff' },
-    antiques:     { id: 'antiques',     name: 'Antiques',      short: 'ANT', glyph: '🏺', max: 6, color: '#f5d98a', ink: '#4a3608' },
-    factory:      { id: 'factory',      name: 'Factory',       short: 'FAC', glyph: '🏭', max: 6, color: '#e2b34a', ink: '#3a2a04' },
-    restaurant:   { id: 'restaurant',   name: 'Restaurant',    short: 'RES', glyph: '🍜', max: 6, color: '#b8862b', ink: '#ffffff' },
+    photo:        { id: 'photo',        name: 'Photo', max: 3 },
+    teahouse:     { id: 'teahouse',     name: 'Tea House', max: 3 },
+    seafood:      { id: 'seafood',      name: 'Seafood', max: 3 },
+    jewellery:    { id: 'jewellery',    name: 'Jewellery', max: 4 },
+    tropicalfish: { id: 'tropicalfish', name: 'Tropical Fish', max: 4 },
+    florist:      { id: 'florist',      name: 'Florist', max: 4 },
+    takeout:      { id: 'takeout',      name: 'Take Out', max: 5 },
+    laundry:      { id: 'laundry',      name: 'Laundry', max: 5 },
+    dimsum:       { id: 'dimsum',       name: 'Dim Sum', max: 5 },
+    antiques:     { id: 'antiques',     name: 'Antiques', max: 6 },
+    factory:      { id: 'factory',      name: 'Factory', max: 6 },
+    restaurant:   { id: 'restaurant',   name: 'Restaurant', max: 6 },
 };
 
 /** Display order: grouped by business size, small to large. */

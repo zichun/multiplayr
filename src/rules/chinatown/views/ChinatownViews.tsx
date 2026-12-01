@@ -7,29 +7,29 @@
  *   Place  -> pick a tile, tap your empty buildings (income gain shown on each)
  *   Income -> year summary
  * UI-only staging (selected deeds, the deal being drafted) lives in component
- * state; everything authoritative comes from host props.
+ * state; everything authoritative comes from host props. Sounds are driven by
+ * new log entries and notices, so every client hears what happened.
  */
 
 import * as React from 'react';
 import { ViewPropsInterface } from '../../../common/interfaces';
+import { fresh } from '../../../client/lib/game-kit/fresh';
+import { MuteToggle } from '../../../client/lib/game-kit/MuteToggle';
+import { People, PlayerInline } from '../../lobby/players';
 import {
-    Board, ShopType, SHOPS, SHOP_TYPES, TileCounts, ADJ, incomeOf, placementGain, fmtMoney, ROUNDS,
-    YEAR_ANIMALS, totalTiles
+    Board, ShopType, SHOP_TYPES, TileCounts, ADJ, incomeOf, placementGain, fmtMoney, ROUNDS,
+    YEAR_ANIMALS, START_YEAR, totalTiles, businessesOf
 } from '../ChinatownData';
-import { Phase, PublicPlayer, Trade, TradeSide, GameEvent, sideIsEmpty } from '../ChinatownGameState';
+import { Phase, PublicPlayer, Trade, TradeSide, GameEvent, Notice, sideIsEmpty } from '../ChinatownGameState';
+import sfx, { synth } from '../ChinatownSound';
 import {
-    BoardView, CellDecoration, ShopTile, BuildingCard, PlayerChip, Money, Stepper,
-    accentMap, completeBuildingIds
+    BoardView, BuildingCard, BuildingChip, CellDecoration, Dots, EventLine, Icon, PlayerChip, ShopTile, SideChips,
+    Stepper, TileChips, Waiting, completeBuildingIds, cx
 } from './ChinatownBits';
 import {
     ChinatownRulesView, ChinatownPlayersView, ChinatownLogView, ChinatownIncomeView,
-    ChinatownGameOverView, HandRow, BusinessList
+    ChinatownGameOverView, HandRow, BusinessList, StreetHero
 } from './ChinatownPanels';
-import { businessesOf } from '../ChinatownData';
-import CoinFewSound from '../../../sounds/coin_few.mp3';
-import CoinManySound from '../../../sounds/coin_many.mp3';
-import BellSound from '../../../sounds/microwave_bell.mp3';
-import SoftSound from '../../../sounds/softnotification.mp3';
 
 const GAME_NAME = 'Chinatown';
 
@@ -37,26 +37,30 @@ const GAME_NAME = 'Chinatown';
 // Lobby
 // ===========================================================================
 
-export class ChinatownHostLobby extends React.Component<ViewPropsInterface, {}> {
+interface LobbyProps extends ViewPropsInterface {
+    playerCount?: number;
+}
+
+const LobbyBody: React.FC<LobbyProps & { host: boolean }> = ({ MP: mp, playerCount, host }) => {
+    const n = playerCount || 1;
+    return (
+        <div className="ct-page ct-lobby">
+            <StreetHero />
+            {mp.getPluginView('lobby', 'SetNameWithLobby')}
+            <p className="ct-lobby-note">
+                {n < 3 ? `Chinatown needs 3 to 5 players. ${3 - n} more to go.`
+                    : n > 5 ? `Chinatown is for 3 to 5 players, and there are ${n} here.`
+                        : host ? `${n} players. Start whenever everyone is in.` : 'Waiting for the host to start.'}
+            </p>
+        </div>
+    );
+};
+
+export class ChinatownHostLobby extends React.Component<LobbyProps, {}> {
     public render() {
         const mp = this.props.MP;
-        const playerCount = mp.playersCount() + 1;
-        const ok = playerCount >= 3 && playerCount <= 5;
         const links = {
-            'home': {
-                'icon': 'home',
-                'label': 'Lobby',
-                'view': (
-                    <div className="chinatown-game">
-                        {mp.getPluginView('lobby', 'SetNameWithLobby')}
-                        {!ok && (
-                            <div className="ct-lobby-note">
-                                Chinatown is for 3&ndash;5 players. Currently {playerCount} in the lobby.
-                            </div>
-                        )}
-                    </div>
-                )
-            },
+            'home': { 'icon': 'home', 'label': 'Lobby', 'view': <LobbyBody {...this.props} host={true} /> },
             'clients': { 'icon': 'users', 'label': 'Players', 'view': mp.getPluginView('lobby', 'host-roommanagement') },
             'rules': { 'icon': 'book', 'label': 'Rules', 'view': <ChinatownRulesView /> }
         };
@@ -64,20 +68,11 @@ export class ChinatownHostLobby extends React.Component<ViewPropsInterface, {}> 
     }
 }
 
-export class ChinatownClientLobby extends React.Component<ViewPropsInterface, {}> {
+export class ChinatownClientLobby extends React.Component<LobbyProps, {}> {
     public render() {
         const mp = this.props.MP;
         const links = {
-            'home': {
-                'icon': 'id-card',
-                'label': 'Lobby',
-                'view': (
-                    <div className="chinatown-game">
-                        {mp.getPluginView('lobby', 'SetNameWithLobby')}
-                        <div className="ct-wait is-banner">Waiting for the host to start&hellip;</div>
-                    </div>
-                )
-            },
+            'home': { 'icon': 'id-card', 'label': 'Lobby', 'view': <LobbyBody {...this.props} host={false} /> },
             'rules': { 'icon': 'book', 'label': 'Rules', 'view': <ChinatownRulesView /> }
         };
         return mp.getPluginView('gameshell', 'HostShell-Main', { 'gameName': GAME_NAME, 'links': links });
@@ -89,11 +84,13 @@ export class ChinatownClientLobby extends React.Component<ViewPropsInterface, {}
 // ===========================================================================
 
 export interface ChinatownProps extends ViewPropsInterface {
+    gameId: number;
     phase: Phase;
     round: number;
     year: number;
     board: Board;
     players: PublicPlayer[];
+    people: People;
     trades: Trade[];
     log: GameEvent[];
     deal: { dealt: number; kept: number; tiles: number };
@@ -106,7 +103,8 @@ export interface ChinatownProps extends ViewPropsInterface {
     myDealt: number[];
     myKept: number[] | null;
     myPlaced: number[];
-    toast: any;
+    /** A private note, e.g. "your offer was declined". */
+    notice: Notice | null;
 }
 
 interface Draft {
@@ -131,6 +129,7 @@ interface ArenaState {
     placeTarget: number | null;
     draft: Draft;
     focus: number[];
+    dismissed: number;
 }
 
 /** Does this player still need to act in the current phase? */
@@ -165,11 +164,11 @@ export class ChinatownArena extends React.Component<ChinatownProps, ArenaState> 
 
     constructor(props: ChinatownProps) {
         super(props);
-        this.state = { keep: [], placeShop: null, placeTarget: null, draft: emptyDraft(), focus: [] };
+        this.state = { keep: [], placeShop: null, placeTarget: null, draft: emptyDraft(), focus: [], dismissed: 0 };
     }
 
     public componentDidUpdate(prev: ChinatownProps) {
-        if (prev.phase !== this.props.phase || prev.round !== this.props.round) {
+        if (prev.phase !== this.props.phase || prev.round !== this.props.round || prev.gameId !== this.props.gameId) {
             this.setState({ keep: [], placeShop: null, placeTarget: null, draft: emptyDraft(), focus: [] });
             return;
         }
@@ -241,6 +240,7 @@ export class ChinatownArena extends React.Component<ChinatownProps, ArenaState> 
 
     private onCell(id: number) {
         const { phase, myId } = this.props;
+        if (phase !== Phase.Place) sfx.tap();
         const owner = this.ownerOf(id);
 
         if (phase === Phase.Select) {
@@ -284,6 +284,7 @@ export class ChinatownArena extends React.Component<ChinatownProps, ArenaState> 
                 const left = (this.myHand()[shop] || 0) - 1;
                 this.setState({ placeShop: left > 0 ? shop : null, placeTarget: null });
             } else {
+                sfx.tap();
                 this.setState({ placeTarget: this.state.placeTarget === id ? null : id });
             }
         }
@@ -293,7 +294,7 @@ export class ChinatownArena extends React.Component<ChinatownProps, ArenaState> 
         const { phase, myId, board } = this.props;
         const cell = board[id];
         const cls: string[] = [];
-        let badge: string | null = null;
+        let badge: React.ReactNode = null;
         let clickable = false;
 
         if (this.state.focus.indexOf(id) !== -1) cls.push('is-focus');
@@ -316,10 +317,10 @@ export class ChinatownArena extends React.Component<ChinatownProps, ArenaState> 
             if (this.props.myPlaced.indexOf(id) !== -1) {
                 cls.push('is-new');
                 clickable = !!active;
-                if (active) badge = 'undo';
+                if (active) badge = <Icon id="undo" size={11} />;
             } else if (cell.owner === myId && !cell.shop) {
                 if (active) {
-                    cls.push(this.state.placeTarget === id ? 'is-selected' : 'is-option');
+                    cls.push('is-site', this.state.placeTarget === id ? 'is-selected' : 'is-option');
                     clickable = true;
                     if (this.state.placeShop) {
                         const gain = placementGain(board, myId, id, this.state.placeShop);
@@ -373,31 +374,32 @@ export class ChinatownArena extends React.Component<ChinatownProps, ArenaState> 
         const { myDealt, myKept, deal, players, myId } = this.props;
         const locked = !!myKept;
         const keep = locked ? (myKept as number[]) : this.state.keep;
-        const waiting = players.filter(p => !p.locked);
+        const { gameId, round, people } = this.props;
+        const left = deal.kept - keep.length;
         return (
-            <div className="ct-action">
-                <div className="ct-action-head">
+            <div className="ct-panel ct-action">
+                <div className="ct-head">
                     <h3>Choose your deeds</h3>
-                    <span className="ct-count">{keep.length}/{deal.kept}</span>
+                    <span className={cx('ct-count', left === 0 && 'ok')}>{keep.length} of {deal.kept}</span>
                 </div>
-                <p className="ct-hint">Keep <strong>{deal.kept}</strong> of the {deal.dealt} buildings dealt to you.
-                    They light up on the map. The rest go back in the deck.</p>
-                <div className="ct-deed-row">
-                    {myDealt.map(id => (
-                        <BuildingCard key={id} id={id} selected={keep.indexOf(id) !== -1}
+                <p className="ct-hint">Keep <b>{deal.kept}</b> of these {deal.dealt}. They light up on the map, and the rest go back in the deck.</p>
+                <div className="ct-deeds">
+                    {myDealt.map((id, i) => (
+                        <BuildingCard key={id} id={id} index={i} selected={keep.indexOf(id) !== -1}
+                            deal={fresh(myId, `${gameId}-deed${round}-${id}`)}
                             tag={this.deedTag(id)} disabled={locked}
-                            onClick={locked ? undefined : () => this.toggleKeep(id)} />
+                            onClick={locked ? undefined : () => { sfx.tap(); this.toggleKeep(id); }} />
                     ))}
                 </div>
                 {locked ? (
-                    <div className="ct-btn-row">
-                        <div className="ct-wait">Locked in. Waiting for {waiting.map(p => p.name).join(', ') || 'reveal'}&hellip;</div>
-                        <button className="ct-btn" onClick={() => this.props.MP.unchooseBuildings()}>Change</button>
+                    <div className="ct-row">
+                        <Waiting players={players.filter(p => !p.locked && !!people[p.id])} />
+                        <button type="button" className="ct-btn" onClick={() => this.props.MP.unchooseBuildings()}>Change</button>
                     </div>
                 ) : (
-                    <button className="ct-btn is-primary is-block" disabled={keep.length !== deal.kept}
+                    <button type="button" className="ct-btn primary block" disabled={left !== 0}
                         onClick={() => this.props.MP.chooseBuildings(keep)}>
-                        {keep.length === deal.kept ? `Keep these ${deal.kept}` : `Pick ${deal.kept - keep.length} more`}
+                        {left === 0 ? `Keep these ${deal.kept}` : `Pick ${left} more`}
                     </button>
                 )}
                 <StatusRow players={players} myId={myId} isDone={p => p.locked} />
@@ -468,8 +470,8 @@ export class ChinatownArena extends React.Component<ChinatownProps, ArenaState> 
         const hand = owner.hand as TileCounts;
         const types = SHOP_TYPES.filter(t => (hand[t] || 0) > 0);
         return (
-            <div className={`ct-side is-${side}`}>
-                <div className="ct-side-title">{side === 'give' ? 'You give' : `${owner.name} gives`}</div>
+            <div className={`ct-side ${side}`} style={{ '--acc': owner.accent } as React.CSSProperties}>
+                <div className="ct-side-title"><PlayerInline p={owner} me={side === 'give'} size={22} /> {side === 'give' ? 'give' : 'gives'}</div>
                 <div className="ct-side-buildings">
                     {s.buildings.length === 0 && <span className="ct-muted">Tap {side === 'give' ? 'your' : 'their'} buildings on the map</span>}
                     {s.buildings.map(id => (
@@ -480,10 +482,10 @@ export class ChinatownArena extends React.Component<ChinatownProps, ArenaState> 
                 {types.length > 0 && (
                     <div className="ct-side-tiles">
                         {types.map(t => (
-                            <div key={t} className={`ct-tile-pick ${(s.tiles[t] || 0) > 0 ? 'is-on' : ''}`}>
+                            <div key={t} className={cx('ct-pick', (s.tiles[t] || 0) > 0 && 'on')}>
                                 <ShopTile shop={t} size="sm" count={hand[t]} />
                                 <Stepper value={s.tiles[t] || 0} min={0} max={hand[t] || 0}
-                                    onChange={v => this.setTile(side, t, v)} />
+                                    onChange={v => { sfx.tap(); this.setTile(side, t, v); }} />
                             </div>
                         ))}
                     </div>
@@ -504,19 +506,19 @@ export class ChinatownArena extends React.Component<ChinatownProps, ArenaState> 
         const cashLabel = d.cash > 0 ? `You pay ${fmtMoney(d.cash)}` : d.cash < 0 ? `${them ? them.name : 'They'} pays ${fmtMoney(-d.cash)}` : 'No cash';
 
         return (
-            <div className="ct-desk" ref={this.deskRef}>
-                <div className="ct-action-head">
+            <div className="ct-panel ct-desk" ref={this.deskRef}>
+                <div className="ct-head">
                     <h3>{d.replaces ? 'Counter-offer' : 'Make a deal'}</h3>
-                    {(!empty || d.to) && <button className="ct-link" onClick={() => this.setState({ draft: emptyDraft() })}>Clear</button>}
+                    {(!empty || d.to) && <button type="button" className="ct-link" onClick={() => this.setState({ draft: emptyDraft() })}>Clear</button>}
                 </div>
-                <div className="ct-chip-row">
+                <div className="ct-chips">
                     {others.map(p => (
                         <PlayerChip key={p.id} player={p} selected={d.to === p.id}
-                            onClick={() => this.setDraft(d.to === p.id ? {} : { to: p.id, get: { buildings: [], tiles: {}, money: 0 }, cash: Math.max(0, d.cash), replaces: null })} />
+                            onClick={() => { sfx.tap(); this.setDraft(d.to === p.id ? {} : { to: p.id, get: { buildings: [], tiles: {}, money: 0 }, cash: Math.max(0, d.cash), replaces: null }); }} />
                     ))}
                 </div>
                 {!them ? (
-                    <p className="ct-hint">Pick a player, or tap anyone&rsquo;s building on the map to start a deal.</p>
+                    <p className="ct-hint">Pick a player, or tap anyone&rsquo;s building on the map.</p>
                 ) : (
                     <>
                         <div className="ct-sides">
@@ -524,18 +526,18 @@ export class ChinatownArena extends React.Component<ChinatownProps, ArenaState> 
                             {this.renderSideEditor('get', them)}
                         </div>
                         <div className="ct-cash-row">
-                            <span className="ct-cash-label">Cash</span>
+                            <Icon id="cash" size={26} bg="#fbf4e6" title="Cash" />
                             <Stepper value={d.cash} min={-990} max={myMoney} step={10}
-                                onChange={v => this.setDraft({ cash: v })} label={cashLabel} />
+                                onChange={v => { sfx.tap(); this.setDraft({ cash: v }); }} label={cashLabel} />
                         </div>
                         {impact && (
                             <div className="ct-impact">
-                                <ImpactLine label="Your income" pair={impact.mine} />
-                                <ImpactLine label={`${them.name}'s income`} pair={impact.theirs} />
+                                <ImpactLine p={me} me={true} pair={impact.mine} />
+                                <ImpactLine p={them} pair={impact.theirs} />
                             </div>
                         )}
-                        <button className="ct-btn is-primary is-block" disabled={empty} onClick={() => this.propose()}>
-                            {d.replaces ? 'Send counter-offer' : `Offer to ${them.name}`}
+                        <button type="button" className="ct-btn primary block" disabled={empty} onClick={() => this.propose()}>
+                            {empty ? 'Add something to the deal' : d.replaces ? 'Send counter-offer' : `Offer this to ${them.name}`}
                         </button>
                     </>
                 )}
@@ -544,8 +546,7 @@ export class ChinatownArena extends React.Component<ChinatownProps, ArenaState> 
     }
 
     private renderOffer(t: Trade) {
-        const { myId, players } = this.props;
-        const name = (id: string) => (id === myId ? 'You' : (this.player(id) || { name: 'Player' }).name);
+        const { myId, people, gameId } = this.props;
         const mine = t.parties.indexOf(myId) !== -1;
         const accepted = t.accepted.indexOf(myId) !== -1;
         const other = t.parties.find(x => x !== myId) as string;
@@ -558,40 +559,34 @@ export class ChinatownArena extends React.Component<ChinatownProps, ArenaState> 
             done: 'Deal done', rejected: 'Declined', cancelled: 'Withdrawn', countered: 'Countered',
             invalid: t.note || 'Fell through', expired: 'Expired'
         };
+        const me = this.me();
 
         return (
-            <div key={t.id} className={`ct-offer is-${t.status} ${needsMe ? 'needs-me' : ''} ${focused ? 'is-focused' : ''}`}
-                onClick={() => this.setState({ focus: focused ? [] : ids })}>
+            <div key={t.id} className={cx('ct-offer', t.status, needsMe && 'needs-me', focused && 'focused', open && fresh(myId, `${gameId}-offer${t.id}`) && 'in')}>
                 <div className="ct-offer-head">
-                    <span className="ct-offer-who">
-                        {t.parties.map((pid, i) => (
-                            <React.Fragment key={pid}>
-                                {i > 0 && <span className="ct-offer-arrow">⇄</span>}
-                                <span className="ct-dot" style={{ background: (players.find(p => p.id === pid) || { accent: '#999' }).accent }} />
-                                {name(pid)}
-                            </React.Fragment>
-                        ))}
+                    <span className={cx('ct-tag', needsMe && 'alert', t.status === 'done' && 'ok')}>
+                        {t.status === 'done' && <Icon id="check" size={10} />}
+                        {open ? (needsMe ? 'Your call' : 'Open') : statusText[t.status]}
                     </span>
-                    <span className="ct-offer-status">{open ? (needsMe ? 'Your call' : 'Open') : statusText[t.status]}</span>
+                    {ids.length > 0 && open && (
+                        <button type="button" className="ct-link" aria-pressed={focused}
+                            onClick={() => { sfx.tap(); this.setState({ focus: focused ? [] : ids }); }}>{focused ? 'Hide on map' : 'Show on map'}</button>
+                    )}
                 </div>
                 {t.parties.map(pid => (
                     <div key={pid} className="ct-offer-line">
-                        <span className="ct-offer-label">{name(pid)} give{pid === myId ? '' : 's'}</span>
+                        <span className="ct-offer-who"><PlayerInline p={people[pid]} me={pid === myId} size={22} /> {pid === myId ? 'give' : 'gives'}</span>
                         <SideChips side={t.gives[pid]} board={this.props.board} />
                     </div>
                 ))}
-                {impact && (
-                    <div className="ct-impact is-compact">
-                        <ImpactLine label="Your income" pair={impact.mine} />
-                    </div>
-                )}
+                {impact && me && <div className="ct-impact"><ImpactLine p={me} me={true} pair={impact.mine} /></div>}
                 {open && mine && (
-                    <div className="ct-offer-actions" onClick={e => e.stopPropagation()}>
-                        {!accepted && <button className="ct-btn is-primary is-small" onClick={() => this.props.MP.acceptTrade(t.id)}>Accept</button>}
-                        {!accepted && <button className="ct-btn is-small" onClick={() => this.counter(t)}>Counter</button>}
-                        {!accepted && <button className="ct-btn is-danger is-small" onClick={() => this.props.MP.rejectTrade(t.id)}>Decline</button>}
-                        {accepted && <span className="ct-muted">Waiting for {name(other)}&hellip;</span>}
-                        {accepted && <button className="ct-btn is-small" onClick={() => this.props.MP.rejectTrade(t.id)}>Withdraw</button>}
+                    <div className="ct-btns">
+                        {!accepted && <button type="button" className="ct-btn primary small" onClick={() => this.props.MP.acceptTrade(t.id)}><Icon id="check" size={13} />Accept</button>}
+                        {!accepted && <button type="button" className="ct-btn small" onClick={() => this.counter(t)}>Counter</button>}
+                        {!accepted && <button type="button" className="ct-btn small danger" onClick={() => this.props.MP.rejectTrade(t.id)}>Decline</button>}
+                        {accepted && <span className="ct-wait"><span>Waiting for</span><PlayerInline p={people[other]} size={20} /><Dots /></span>}
+                        {accepted && <button type="button" className="ct-btn small" onClick={() => this.props.MP.rejectTrade(t.id)}>Withdraw</button>}
                     </div>
                 )}
             </div>
@@ -609,33 +604,26 @@ export class ChinatownArena extends React.Component<ChinatownProps, ArenaState> 
 
         return (
             <>
-                <div className="ct-action">
-                    <div className="ct-action-head">
-                        <h3>Trading</h3>
-                        {incoming.length > 0 && (
-                            <button className="ct-pill is-alert" onClick={() => this.scrollTo(this.offersRef)}>
-                                {incoming.length} offer{incoming.length > 1 ? 's' : ''} for you
-                            </button>
-                        )}
-                    </div>
-                    <p className="ct-hint">Swap buildings, tiles and cash to join shops of the same type. Tap <strong>Done</strong> when
-                        you&rsquo;re finished &mdash; a new offer to you reopens trading for you.</p>
-                    <button className={`ct-btn is-block ${me.tradeDone ? '' : 'is-primary'}`}
-                        onClick={() => this.props.MP.setTradeDone(!me.tradeDone)}>
-                        {me.tradeDone ? 'Not done — keep trading' : 'Done trading'}
+                <div className="ct-panel ct-action">
+                    <div className="ct-head"><h3>Trading is open</h3></div>
+                    <p className="ct-hint">Swap buildings, tiles and cash to join shops of the same type.
+                        A new offer to you reopens trading for you.</p>
+                    <button type="button" className={cx('ct-btn block', !me.tradeDone && 'primary')}
+                        onClick={() => { sfx.tap(); this.props.MP.setTradeDone(!me.tradeDone); }}>
+                        {me.tradeDone ? 'Keep trading' : 'Done trading'}
                     </button>
                     <StatusRow players={players} myId={myId} isDone={p => p.tradeDone} />
                 </div>
 
                 {incoming.length === 0 && this.renderDesk()}
 
-                <div className="ct-offers" ref={this.offersRef}>
-                    <div className="ct-action-head"><h3>Offers</h3></div>
+                <div className="ct-panel ct-offers" ref={this.offersRef}>
+                    <div className="ct-head"><h3>Offers</h3></div>
                     {open.length === 0 && closed.length === 0 && <p className="ct-muted">No offers yet. Be the first to deal.</p>}
                     {incoming.map(t => this.renderOffer(t))}
                     {outgoing.map(t => this.renderOffer(t))}
                     {others.map(t => this.renderOffer(t))}
-                    {closed.length > 0 && <div className="ct-subhead">Recent</div>}
+                    {closed.length > 0 && <h4>Earlier this year</h4>}
                     {closed.map(t => this.renderOffer(t))}
                 </div>
 
@@ -656,55 +644,54 @@ export class ChinatownArena extends React.Component<ChinatownProps, ArenaState> 
         const target = this.state.placeTarget;
 
         if (me.placeDone) {
-            const waiting = players.filter(p => !p.placeDone);
             return (
-                <div className="ct-action">
-                    <div className="ct-action-head"><h3>Building done</h3></div>
-                    <p className="ct-hint">Income this year: <strong>{fmtMoney(projected)}</strong></p>
-                    <div className="ct-btn-row">
-                        <div className="ct-wait">Waiting for {waiting.map(p => p.name).join(', ')}&hellip;</div>
-                        <button className="ct-btn" onClick={() => this.props.MP.setPlaceDone(false)}>Edit</button>
+                <div className="ct-panel ct-action">
+                    <div className="ct-head"><h3>Building done</h3><span className="ct-count ok">{fmtMoney(projected)} a year</span></div>
+                    <div className="ct-row">
+                        <Waiting players={players.filter(p => !p.placeDone)} />
+                        <button type="button" className="ct-btn" onClick={() => this.props.MP.setPlaceDone(false)}>Edit</button>
                     </div>
                     <StatusRow players={players} myId={myId} isDone={p => p.placeDone} />
                 </div>
             );
         }
 
+        const placed = this.props.myPlaced.length;
+        const gains = target ? types.map(t => placementGain(board, myId, target, t)) : [];
+        const best = gains.length ? Math.max(...gains) : -1;
         return (
-            <div className="ct-action">
-                <div className="ct-action-head">
+            <div className="ct-panel ct-action">
+                <div className="ct-head">
                     <h3>Build shops</h3>
-                    <span className="ct-count">{fmtMoney(projected)}/yr</span>
+                    <span className="ct-count" key={projected}>{fmtMoney(projected)} a year</span>
                 </div>
-                {types.length === 0 || vacant === 0 ? (
-                    <p className="ct-hint">{types.length === 0 ? 'You have no tiles to build.' : 'You have no empty buildings.'}</p>
-                ) : target ? (
-                    <p className="ct-hint">Build on <strong>#{target}</strong> &mdash; pick a tile:</p>
-                ) : (
-                    <p className="ct-hint">Pick a tile, then tap one of your empty buildings. The badge shows the income each spot adds. Tap a new shop to undo.</p>
-                )}
-                <div className="ct-tile-row is-wrap">
-                    {types.map(t => {
-                        const gain = target ? placementGain(board, myId, target, t) : null;
-                        return (
-                            <ShopTile key={t} shop={t} count={hand[t]} size="md"
-                                selected={this.state.placeShop === t}
-                                caption={gain !== null ? `+${fmtMoney(gain)}` : null}
-                                onClick={() => {
-                                    if (target) {
-                                        this.props.MP.placeTile(target, t);
-                                        this.setState({ placeTarget: null });
-                                    } else {
-                                        this.setState({ placeShop: this.state.placeShop === t ? null : t });
-                                    }
-                                }} />
-                        );
-                    })}
+                <p className="ct-hint">
+                    {types.length === 0 ? 'You have no tiles to build.'
+                        : vacant === 0 ? 'You have no empty buildings.'
+                            : target ? <>Pick a tile for building <b>{target}</b>.</>
+                                : this.state.placeShop ? 'Now tap one of your empty buildings. The number is the income it adds.'
+                                    : 'Pick a tile, then one of your empty buildings. Tap a new shop on the map to take it back.'}
+                </p>
+                <div className="ct-tiles captions">
+                    {types.map((t, i) => (
+                        <ShopTile key={t} shop={t} count={hand[t]} size="md"
+                            selected={this.state.placeShop === t}
+                            caption={target ? `+${fmtMoney(gains[i])}` : null} good={!!target && gains[i] === best}
+                            onClick={() => {
+                                if (target) {
+                                    this.props.MP.placeTile(target, t);
+                                    this.setState({ placeTarget: null });
+                                } else {
+                                    sfx.tap();
+                                    this.setState({ placeShop: this.state.placeShop === t ? null : t });
+                                }
+                            }} />
+                    ))}
                 </div>
-                <button className="ct-btn is-primary is-block" onClick={() => this.props.MP.setPlaceDone(true)}>
-                    {this.props.myPlaced.length ? `Confirm ${this.props.myPlaced.length} new shop${this.props.myPlaced.length > 1 ? 's' : ''}` : 'Build nothing this year'}
+                <button type="button" className="ct-btn primary block" onClick={() => this.props.MP.setPlaceDone(true)}>
+                    {placed ? `Confirm ${placed} new shop${placed > 1 ? 's' : ''}` : 'Build nothing this year'}
                 </button>
-                <p className="ct-muted ct-center">Shops are permanent once confirmed. Unbuilt tiles stay in your hand.</p>
+                <p className="ct-muted">Shops are permanent once confirmed. Unused tiles stay in your hand.</p>
                 <StatusRow players={players} myId={myId} isDone={p => p.placeDone} />
             </div>
         );
@@ -713,28 +700,68 @@ export class ChinatownArena extends React.Component<ChinatownProps, ArenaState> 
     // ---- header ---------------------------------------------------------------
 
     private renderHeader() {
-        const { phase, round, year, myMoney, board, myId } = this.props;
+        const { phase, round, year, myMoney, board, myId, gameId } = this.props;
         const me = this.me();
-        const steps: [Phase, string][] = [[Phase.Select, 'Deeds'], [Phase.Trade, 'Trade'], [Phase.Place, 'Build'], [Phase.Income, 'Income']];
-        const idx = steps.findIndex(s => s[0] === phase);
+        const steps: [Phase, string, string][] = [
+            [Phase.Select, 'Deeds', 'deed'], [Phase.Trade, 'Trade', 'swap'], [Phase.Place, 'Build', 'build'], [Phase.Income, 'Income', 'cash']
+        ];
+        const idx = steps.findIndex(st => st[0] === phase);
+        const income = incomeOf(board, myId);
         return (
             <div className="ct-header">
-                <div className="ct-year">
-                    <span className="ct-year-num">{year}</span>
-                    <span className="ct-year-sub">Year of the {YEAR_ANIMALS[round - 1]} · {round}/{ROUNDS}</span>
+                <div className={cx('ct-year', fresh(myId, `${gameId}-year${year}`) && 'in')} key={year}>
+                    <b>{year}</b>
+                    <span>Year of the {YEAR_ANIMALS[round - 1]}</span>
+                    <span className="ct-years" title={`Year ${round} of ${ROUNDS}`}>
+                        {Array.from({ length: ROUNDS }, (_, i) => <i key={i} className={i + 1 < round ? 'past' : i + 1 === round ? 'now' : ''} title={String(START_YEAR + i)} />)}
+                    </span>
                 </div>
-                <div className="ct-steps-bar">
-                    {steps.map((s, i) => (
-                        <span key={s[0]} className={`ct-step ${i === idx ? 'is-now' : ''} ${i < idx ? 'is-past' : ''}`}>{s[1]}</span>
+                <div className="ct-steps">
+                    {steps.map((st, i) => (
+                        <span key={st[0]} className={cx('ct-step', i === idx && 'now', i < idx && 'past')} aria-current={i === idx ? 'step' : undefined}>
+                            <Icon id={st[2]} size={16} bg={i === idx ? '#f4c34d' : '#c8362b'} />{st[1]}
+                        </span>
                     ))}
                 </div>
                 <div className="ct-mystats">
-                    <span className="ct-stat-pill is-cash" title="Your cash (secret)">💵 {fmtMoney(myMoney)}</span>
-                    <span className="ct-stat-pill" title="Projected income per year">📈 {fmtMoney(incomeOf(board, myId))}</span>
-                    <span className="ct-stat-pill" title="Tiles in hand">🀄 {me ? me.handCount : 0}</span>
-                    <span className="ct-stat-pill" title="Your buildings (empty)">🏢 {me ? `${me.buildingCount}` : 0}{me && me.vacantCount ? ` (${me.vacantCount})` : ''}</span>
+                    <span className="cash" title="Your cash (secret)"><Icon id="cash" size={18} bg="#f4c34d" /><b key={myMoney}>{fmtMoney(myMoney)}</b></span>
+                    <span title="Income per year as things stand"><Icon id="income" size={17} bg="#fff" /><b key={income}>{fmtMoney(income)}</b></span>
+                    <span title="Tiles in hand"><Icon id="tile" size={16} bg="#fff" /><b>{me ? me.handCount : 0}</b></span>
+                    <span title="Your buildings (empty ones)"><Icon id="building" size={17} bg="#fff" /><b>{me ? me.buildingCount : 0}</b>{me && me.vacantCount ? <small>{me.vacantCount} empty</small> : null}</span>
                 </div>
             </div>
+        );
+    }
+
+    /** What just happened, and anything waiting for me. */
+    private renderNews() {
+        const { log, people, trades, board, myId, notice, phase, round } = this.props;
+        const last = log[log.length - 1];
+        const incoming = phase === Phase.Trade
+            ? trades.filter(t => t.status === 'open' && t.parties.indexOf(myId) !== -1 && t.accepted.indexOf(myId) === -1) : [];
+        const from = incoming.map(t => t.parties.find(x => x !== myId) as string).filter((x, i, a) => a.indexOf(x) === i);
+        const note = notice && notice.round === round && notice.id !== this.state.dismissed ? notice : null;
+        return (
+            <>
+                {incoming.length > 0 && (
+                    <button type="button" className="ct-alert" key={incoming.map(t => t.id).join()} onClick={() => this.scrollTo(this.offersRef)}>
+                        <Icon id="swap" size={20} bg="#f4c34d" />
+                        <span>{from.map(id => <PlayerInline key={id} p={people[id]} size={22} />)} made you {incoming.length > 1 ? `${incoming.length} offers` : 'an offer'}</span>
+                        <u>Review</u>
+                    </button>
+                )}
+                {note && (
+                    <div className="ct-notice" key={note.id} role="status">
+                        <Icon id="info" size={18} bg="#fff" /><span>{note.text}</span>
+                        <button type="button" aria-label="Dismiss" onClick={() => this.setState({ dismissed: note.id })}><Icon id="cross" size={12} /></button>
+                    </div>
+                )}
+                {last && !(last.kind === 'offer' && incoming.some(t => t.id === last.tradeId)) && (
+                    <div className="ct-ticker" key={last.id} aria-live="polite">
+                        <EventLine e={last} people={people} me={myId} trades={trades} board={board} />
+                    </div>
+                )}
+            </>
         );
     }
 
@@ -744,21 +771,16 @@ export class ChinatownArena extends React.Component<ChinatownProps, ArenaState> 
         const tiles = me.gained.tiles as TileCounts;
         if (!me.gained.buildings.length && !totalTiles(tiles)) return null;
         return (
-            <div className="ct-gained">
-                <span className="ct-gained-label">New this year</span>
-                {me.gained.buildings.map(id => <span key={id} className="ct-bchip is-plain">#{id}</span>)}
-                {SHOP_TYPES.filter(t => (tiles[t] || 0) > 0).map(t => (
-                    <span key={t} className="ct-tchip" style={{ background: SHOPS[t].color, color: SHOPS[t].ink }}>
-                        {SHOPS[t].glyph}{(tiles[t] || 0) > 1 ? `×${tiles[t]}` : ''}
-                    </span>
-                ))}
+            <div className="ct-strip">
+                <small>New this year</small>
+                {me.gained.buildings.map(id => <BuildingChip key={id} id={id} board={this.props.board} />)}
+                <TileChips tiles={tiles} />
             </div>
         );
     }
 
     public render() {
-        const { phase, board, players } = this.props;
-        const accents = accentMap(players);
+        const { phase, board, players, people } = this.props;
         const complete = completeBuildingIds(board, players);
         const me = this.me();
 
@@ -768,21 +790,19 @@ export class ChinatownArena extends React.Component<ChinatownProps, ArenaState> 
         else if (phase === Phase.Place) panel = this.renderPlace();
 
         return (
-            <div className="chinatown-game">
+            <div className="ct-page ct-arena">
                 {this.renderHeader()}
+                {this.renderNews()}
                 <div className="ct-layout">
                     <div className="ct-layout-board">
-                        <BoardView board={board} accents={accents} complete={complete} decorate={id => this.decorate(id)} />
+                        <BoardView board={board} people={people} complete={complete} decorate={id => this.decorate(id)} />
                         <div className="ct-legend">
-                            {players.map(p => <PlayerChip key={p.id} player={p} me={p.id === this.props.myId} small />)}
-                            <span className="ct-legend-item"><span className="ct-legend-swatch is-complete" />complete</span>
+                            {players.map(p => <PlayerInline key={p.id} p={p} me={p.id === this.props.myId} size={20} />)}
+                            <span className="ct-legend-full"><i />Complete business</span>
                         </div>
                         {this.renderNewThisYear()}
                         {me && phase !== Phase.Place && (
-                            <div className="ct-myhand">
-                                <span className="ct-gained-label">Your tiles</span>
-                                <HandRow hand={me.hand} />
-                            </div>
+                            <div className="ct-strip"><small>Your tiles</small><HandRow hand={me.hand} /></div>
                         )}
                     </div>
                     <div className="ct-layout-side">{panel}</div>
@@ -798,7 +818,7 @@ export class ChinatownArena extends React.Component<ChinatownProps, ArenaState> 
 
 function StatusRow(props: { players: PublicPlayer[]; myId: string; isDone: (p: PublicPlayer) => boolean }) {
     return (
-        <div className="ct-chip-row is-status">
+        <div className="ct-chips">
             {props.players.map(p => (
                 <PlayerChip key={p.id} player={p} me={p.id === props.myId} small status={props.isDone(p) ? 'done' : 'waiting'} />
             ))}
@@ -806,74 +826,122 @@ function StatusRow(props: { players: PublicPlayer[]; myId: string; isDone: (p: P
     );
 }
 
-function ImpactLine(props: { label: string; pair: number[] }) {
+function ImpactLine(props: { p: PublicPlayer; me?: boolean; pair: number[] }) {
     const [a, b] = props.pair;
     const delta = b - a;
     return (
         <div className="ct-impact-line">
-            <span>{props.label}</span>
-            <span>{fmtMoney(a)} → <strong>{fmtMoney(b)}</strong>
-                <span className={`ct-delta ${delta > 0 ? 'is-up' : delta < 0 ? 'is-down' : ''}`}>{delta > 0 ? '+' : ''}{delta !== 0 ? fmtMoney(delta) : '±0'}</span>
+            <PlayerInline p={props.p} size={18}>{props.me ? 'Your income' : props.p.name}</PlayerInline>
+            <span>{delta !== 0 && <>{fmtMoney(a)} → </>}<b>{fmtMoney(b)}</b>
+                <span className={cx('ct-delta', delta > 0 && 'up', delta < 0 && 'down')}>{delta > 0 ? '+' : ''}{delta !== 0 ? fmtMoney(delta) : 'no change'}</span>
             </span>
         </div>
     );
 }
 
-function BuildingChip(props: { id: number; board: Board; onRemove?: () => void }) {
-    const cell = props.board[props.id];
-    const shop = cell && cell.shop ? SHOPS[cell.shop] : null;
+const SettingsView: React.FC<ChinatownProps> = ({ isHost, MP: mp, phase }) => {
+    const forceLabel: { [k: string]: string } = {
+        [Phase.Select]: 'Lock in deeds for everyone',
+        [Phase.Trade]: 'End trading now',
+        [Phase.Place]: 'Finish building for everyone',
+        [Phase.Income]: 'Start next year'
+    };
     return (
-        <span className="ct-bchip" style={shop ? { background: shop.color, color: shop.ink } : undefined}>
-            #{props.id}{shop ? ` ${shop.glyph}` : ''}
-            {props.onRemove && (
-                <button type="button" className="ct-bchip-x" aria-label={`remove ${props.id}`}
-                    onClick={(e) => { e.stopPropagation(); props.onRemove(); }}>×</button>
+        <div className="ct-page ct-settings">
+            <div className="ct-panel">
+                <h3>Sound</h3>
+                <MuteToggle synth={synth} className="ct-btn block" label={true} />
+            </div>
+            {isHost && (
+                <div className="ct-panel">
+                    <h3>Host</h3>
+                    {forceLabel[phase] && (
+                        <>
+                            <p className="ct-muted">If someone is away, or the table agrees to move on:</p>
+                            <button type="button" className="ct-btn block" onClick={() => mp.forceAdvance()}>{forceLabel[phase]}</button>
+                        </>
+                    )}
+                    <div className="ct-btns">
+                        <button type="button" className="ct-btn danger" onClick={() => { if (window.confirm('Restart with the same players?')) mp.restartGame(); }}>Restart game</button>
+                        <button type="button" className="ct-btn" onClick={() => { if (window.confirm('End this game and go back to the lobby?')) mp.backToLobby(); }}>Back to lobby</button>
+                    </div>
+                </div>
             )}
-        </span>
+        </div>
     );
-}
-
-function SideChips(props: { side: TradeSide; board: Board }) {
-    const s = props.side;
-    if (sideIsEmpty(s)) return <span className="ct-muted">nothing</span>;
-    return (
-        <span className="ct-side-chips">
-            {s.buildings.map(id => <BuildingChip key={id} id={id} board={props.board} />)}
-            {SHOP_TYPES.filter(t => (s.tiles[t] || 0) > 0).map(t => (
-                <span key={t} className="ct-tchip" style={{ background: SHOPS[t].color, color: SHOPS[t].ink }} title={SHOPS[t].name}>
-                    {SHOPS[t].glyph}{(s.tiles[t] || 0) > 1 ? `×${s.tiles[t]}` : ''}
-                </span>
-            ))}
-            {s.money ? <span className="ct-mchip">{fmtMoney(s.money)}</span> : null}
-        </span>
-    );
-}
+};
 
 // ===========================================================================
 // Main page (gameshell wrapper)
 // ===========================================================================
 
 export class ChinatownMainPage extends React.Component<ChinatownProps, {}> {
+    private timers: any[] = [];
+
+    private later(fn: () => void, ms: number) {
+        this.timers.push(setTimeout(fn, ms));
+    }
+
+    public componentWillUnmount() {
+        this.timers.forEach(t => clearTimeout(t));
+    }
+
+    public componentDidUpdate(prev: ChinatownProps) {
+        const p = this.props;
+        if (!prev.log || !p.log) return;
+        if (prev.gameId !== p.gameId) { sfx.year(); return; }
+
+        const seen = new Set(prev.log.map(e => e.id));
+        p.log.filter(e => !seen.has(e.id)).forEach((e, i) => this.later(() => this.cue(e), i * 450));
+
+        if (p.notice && (!prev.notice || prev.notice.id !== p.notice.id)) sfx.declined();
+        // Tiles I set down or took back
+        const was = (prev.myPlaced || []).length, now = (p.myPlaced || []).length;
+        if (prev.phase === Phase.Place && p.phase === Phase.Place && was !== now) (now > was ? sfx.place : sfx.lift)();
+    }
+
+    private cue(e: GameEvent) {
+        const { trades, myId, players, winnerIds } = this.props;
+        switch (e.kind) {
+            case 'round': sfx.year(); break;
+            case 'reveal': sfx.reveal(); break;
+            case 'phase': sfx.phase(); break;
+            case 'trade': sfx.deal(); break;
+            case 'offer': {
+                const t = trades.find(x => x.id === e.tradeId);
+                if (t && t.parties.indexOf(myId) !== -1 && e.playerId !== myId) sfx.offer();
+                break;
+            }
+            case 'income': {
+                const me = players.find(x => x.id === myId);
+                sfx.coins(me ? Math.round((me.incomeHistory[me.incomeHistory.length - 1] || 0) / 40) : 3);
+                break;
+            }
+            case 'gameover': (winnerIds.indexOf(myId) !== -1 ? sfx.win : sfx.end)(); break;
+            default: break;
+        }
+    }
+
     public render() {
         const mp = this.props.MP;
-        const { phase, players, board, myId, myMoney, isHost, trades, log, round, year } = this.props;
-        if (!players || !board) return null;
+        const { phase, players, people, board, myId, myMoney, isHost, trades, log, year, gameId } = this.props;
+        if (!players || !board || !people) return null;
 
         let home: React.ReactNode;
         if (phase === Phase.GameOver) {
             home = (
-                <div className="chinatown-game">
-                    <ChinatownGameOverView players={players} myId={myId} winnerIds={this.props.winnerIds} isHost={isHost}
+                <div className="ct-page ct-arena">
+                    <ChinatownGameOverView players={players} myId={myId} winnerIds={this.props.winnerIds} isHost={isHost} gameId={gameId}
                         onRestart={() => mp.restartGame()} onLobby={() => mp.backToLobby()} />
-                    <BoardView board={board} accents={accentMap(players)} complete={completeBuildingIds(board, players)} />
+                    <BoardView board={board} people={people} complete={completeBuildingIds(board, players)} />
                 </div>
             );
         } else if (phase === Phase.Income) {
             home = (
-                <div className="chinatown-game">
-                    <ChinatownIncomeView players={players} myId={myId} myMoney={myMoney} year={year}
-                        onReady={() => mp.setReady()} />
-                    <BoardView board={board} accents={accentMap(players)} complete={completeBuildingIds(board, players)} />
+                <div className="ct-page ct-arena">
+                    <ChinatownIncomeView players={players} myId={myId} myMoney={myMoney} year={year} gameId={gameId}
+                        onReady={() => { sfx.tap(); mp.setReady(); }} />
+                    <BoardView board={board} people={people} complete={completeBuildingIds(board, players)} />
                 </div>
             );
         } else {
@@ -882,7 +950,7 @@ export class ChinatownMainPage extends React.Component<ChinatownProps, {}> {
 
         const me = players.find(p => p.id === myId);
         const links: any = {
-            'home': { 'icon': 'map', 'label': 'Street', 'view': home },
+            'home': { 'icon': 'map', 'label': phase === Phase.GameOver ? 'Result' : 'Street', 'view': home },
             'players': {
                 'icon': 'users', 'label': 'Players',
                 'view': <ChinatownPlayersView players={players} board={board} myId={myId} myMoney={myMoney} />
@@ -890,63 +958,27 @@ export class ChinatownMainPage extends React.Component<ChinatownProps, {}> {
             'mine': {
                 'icon': 'money-bill', 'label': 'My shops',
                 'view': (
-                    <div className="ct-panel">
-                        <h3>Your businesses</h3>
-                        <BusinessList businesses={businessesOf(board, myId)} />
-                        <h3>Your tiles</h3>
-                        {me && <HandRow hand={me.hand} size="md" />}
+                    <div className="ct-page">
+                        <div className="ct-panel"><h3>Your businesses</h3><BusinessList businesses={businessesOf(board, myId)} /></div>
+                        <div className="ct-panel"><h3>Your tiles</h3>{me && <HandRow hand={me.hand} size="md" />}</div>
                     </div>
                 )
             },
-            'log': { 'icon': 'scroll', 'label': 'Log', 'view': <ChinatownLogView log={log} trades={trades} players={players} round={round} /> },
-            'rules': { 'icon': 'book', 'label': 'Rules', 'view': <ChinatownRulesView /> }
+            'log': { 'icon': 'scroll', 'label': 'Log', 'view': <ChinatownLogView log={log} trades={trades} people={people} myId={myId} board={board} /> },
+            'rules': { 'icon': 'book', 'label': 'Rules', 'view': <ChinatownRulesView /> },
+            'settings': { 'icon': 'cogs', 'label': 'Settings', 'view': <SettingsView {...this.props} /> }
         };
 
-        if (isHost) {
-            const forceLabel: { [k: string]: string } = {
-                [Phase.Select]: 'Lock in deeds for everyone',
-                [Phase.Trade]: 'End trading now',
-                [Phase.Place]: 'Finish building for everyone',
-                [Phase.Income]: 'Start next year'
-            };
-            links['settings'] = {
-                'icon': 'cogs', 'label': 'Host',
-                'view': (
-                    <div className="ct-panel ct-center">
-                        <h3>Host controls</h3>
-                        {forceLabel[phase] && (
-                            <>
-                                <p className="ct-muted">Use this if someone is away or the table agrees to move on.</p>
-                                <button className="ct-btn is-block" onClick={() => mp.forceAdvance()}>{forceLabel[phase]}</button>
-                            </>
-                        )}
-                        <div className="ct-btn-row is-center">
-                            <button className="ct-btn is-danger" onClick={() => mp.restartGame()}>Restart game</button>
-                            <button className="ct-btn" onClick={() => mp.backToLobby()}>Back to lobby</button>
-                        </div>
-                    </div>
-                )
-            };
-        }
-
-        const toast = this.props.toast;
-        let toastNotification = null;
-        if (toast) {
-            const sound = toast.kind === 'trade' || toast.kind === 'income' || toast.kind === 'gameover' ? CoinManySound
-                : toast.kind === 'offer' ? SoftSound
-                : toast.kind === 'round' || toast.kind === 'reveal' || toast.kind === 'phase' ? BellSound
-                : CoinFewSound;
-            toastNotification = { ...toast, sound };
-        }
-
-        const attention = needsAction(this.props);
-        const topBar = phase === Phase.GameOver ? 'Game over' : `💵 ${fmtMoney(myMoney)} · ${year}`;
         return mp.getPluginView('gameshell', 'HostShell-Main', {
             'links': links,
             'gameName': GAME_NAME,
-            'topBarContent': topBar,
-            'roomClassName': attention ? 'attention-bg' : '',
-            'toastNotification': toastNotification
+            'topBarContent': (
+                <span className="ct-topbar">
+                    <span title="Your cash (secret)"><Icon id="cash" size={18} color="#f4c34d" bg="#353535" />{fmtMoney(myMoney)}</span>
+                    <MuteToggle synth={synth} />
+                </span>
+            ),
+            'roomClassName': needsAction(this.props) ? 'attention-bg' : ''
         });
     }
 }

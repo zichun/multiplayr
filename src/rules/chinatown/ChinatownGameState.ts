@@ -64,16 +64,23 @@ export interface GameEvent {
     id: number;
     round: number;
     kind: 'round' | 'reveal' | 'offer' | 'trade' | 'fail' | 'phase' | 'income' | 'gameover' | 'info';
+    /** May hold {playerId} placeholders, resolved by the view. */
     text: string;
     playerId: string | null;
+    /** For offers and trades. */
+    tradeId?: number;
 }
 
 export interface Notice {
     id: number;
     text: string;
+    /** Absent in older saves. */
+    round?: number;
 }
 
 export interface GameStateData {
+    /** Fresh per game, so client-side bookkeeping doesn't carry over to a rematch. */
+    gameId?: number;
     phase: Phase;
     round: number;
     playerIds: string[];
@@ -94,6 +101,7 @@ export interface PublicPlayer {
     id: string;
     name: string;
     accent: string;
+    icon: number;
     hand: { [shop: string]: number };
     handCount: number;
     buildingCount: number;
@@ -182,15 +190,18 @@ export class ChinatownGameState {
         return this.data.nextId++;
     }
 
-    private event(kind: GameEvent['kind'], text: string, playerId: string | null = null) {
-        this.data.log.push({ id: this.newId(), round: this.data.round, kind, text, playerId });
+    private event(kind: GameEvent['kind'], text: string, playerId: string | null = null, tradeId?: number) {
+        this.data.log.push({
+            id: this.newId(), round: this.data.round, kind, text, playerId,
+            ...(tradeId !== undefined ? { tradeId } : {})
+        });
         if (this.data.log.length > LOG_LIMIT) {
             this.data.log.splice(0, this.data.log.length - LOG_LIMIT);
         }
     }
 
     private notify(playerId: string, text: string) {
-        this.data.notices[playerId] = { id: this.newId(), text };
+        this.data.notices[playerId] = { id: this.newId(), text, round: this.data.round };
     }
 
     private player(pid: string): PlayerState {
@@ -223,6 +234,7 @@ export class ChinatownGameState {
             throw new Error('Chinatown requires 3 to 5 players.');
         }
         this.data.seed = (seed === undefined ? Math.floor(Math.random() * 2147483647) : seed) | 0;
+        this.data.gameId = Math.floor(Math.random() * 2147483647);
         this.data.round = 1;
         this.data.board = emptyBoard();
         this.data.trades = [];
@@ -398,7 +410,7 @@ export class ChinatownGameState {
         this.data.trades.push(trade);
         me.tradeDone = false;
         this.player(to).tradeDone = false;
-        this.event('offer', `{${pid}} made an offer to {${to}}`, pid);
+        this.event('offer', `{${pid}} made an offer to {${to}}`, pid, trade.id);
         return trade.id;
     }
 
@@ -463,7 +475,7 @@ export class ChinatownGameState {
         t.status = 'done';
         for (const pid of t.parties) this.data.players[pid].tradeDone = false;
         const [a, b] = t.parties;
-        this.event('trade', `{${a}} and {${b}} made a deal`, t.proposer);
+        this.event('trade', `{${a}} and {${b}} made a deal`, t.proposer, t.id);
 
         // Invalidate other open offers whose (public) assets no longer exist.
         for (const other of this.data.trades) {

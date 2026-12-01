@@ -109,15 +109,18 @@ export interface GameRuleInterface {
 
 For exhaustive explanations, architecture flowcharts, design guidelines, and testing patterns, please refer to the following documentation in the `./docs` directory:
 
-1. [**Multiplayr Developer Guide & Agent Guidelines**](file:///c:/repos/multiplayr/docs/DEVELOPER_GUIDE.md)
+1. [**Multiplayr Developer Guide & Agent Guidelines**](./docs/DEVELOPER_GUIDE.md)
    - **Action-Reconciliation Lifecycle**: Uni-directional client-server action flow.
    - **Plugin Chaining & Namespaces**: Composability of features (`lobby`, `gameshell`).
    - **The GameState/View/Method Pattern**: Decoupled game engines.
    - **Mandatory Testing Methodologies**: Class-level unit tests and integration tests via `GameRuleTest`.
-2. [**Multiplayr Design Language & Style Guide**](file:///c:/repos/multiplayr/docs/DESIGN_GUIDE.md)
-   - **Multi-Device Responsiveness**: Supporting portrait/landscape orientations, proper touch target sizes (min `44px`), and viewport-height layout constraints.
-   - **UI Tabs**: Leveraging the Game Shell navigation menu to organize interfaces cleanly.
-   - **Emoji Rules**: Restricting emojis to functional text-replacement iconography only.
+2. [**Multiplayr Design Language & Style Guide**](./docs/DESIGN_GUIDE.md)
+   - **Skins**: flat minimalist by default, neo-brutalist as an opt-in.
+   - **Player Identity**: lobby tags, colours and icons wherever a player appears.
+   - **Iconography**: vector icons from `card-renderer`. Emoji are not allowed.
+   - **Motion, Sound & Feedback**: purposeful animation, synthesized cues, a move ticker instead of toasts.
+   - **Multi-Device Responsiveness** and **UI Tabs**.
+   - **Review Checklist** to run before calling a game done.
 
 > [!IMPORTANT]
 > **Instructions for AI Agents**: Before modifying any existing code, creating new games, or editing styles in this repository, you **MUST** read and strictly adhere to both the Developer Guide and the Design & Style Language Guide to maintain architectural consistency and structural quality.

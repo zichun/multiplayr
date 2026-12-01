@@ -8,6 +8,7 @@
 
 import Lobby from '../lobby/lobby';
 import Shell from '../gameshell/gameshell';
+import { lobbyPeople } from '../lobby/players';
 import './hanabi.scss';
 
 import { GameRuleInterface, MPType } from '../../common/interfaces';
@@ -23,9 +24,7 @@ import {
     HanabiRestartGame,
     HanabiBackToLobby
 } from './HanabiMethods';
-import { HanabiGameState, Variant, LastAction, colorName, clueText } from './HanabiGameState';
-
-const FALLBACK_ACCENTS = ['#e74c3c', '#f1c40f', '#2ecc71', '#3498db', '#9b59b6'];
+import { HanabiGameState, Variant } from './HanabiGameState';
 
 export const HanabiRule: GameRuleInterface = {
     name: 'hanabi',
@@ -42,8 +41,12 @@ export const HanabiRule: GameRuleInterface = {
     onDataChange: (mp: MPType) => {
         const variant = (mp.getData('variant') as Variant) || Variant.Classic;
         const showLobby = () => {
-            mp.setViewProps(mp.hostId, 'variant', variant);
-            mp.playersForEach((clientId) => mp.setViewProps(clientId, 'variant', variant));
+            const ids = [mp.hostId];
+            mp.playersForEach((clientId) => ids.push(clientId));
+            ids.forEach((clientId) => {
+                mp.setViewProps(clientId, 'variant', variant);
+                mp.setViewProps(clientId, 'playerCount', ids.length);
+            });
             mp.setView(mp.hostId, 'host-lobby');
             mp.playersForEach((clientId) => mp.setView(clientId, 'client-lobby'));
             return true;
@@ -64,31 +67,15 @@ export const HanabiRule: GameRuleInterface = {
         const g = gameState as HanabiGameState;
         const s = g.get_data();
 
-        const nameOf = (pid: string): string =>
-            ((pid === mp.hostId ? mp.getData('lobby_name') : mp.getPlayerData(pid, 'lobby_name')) as string) || 'Player';
-        const usedAccents = new Set<string>();
-        const accents: { [id: string]: string } = {};
-        const names: { [id: string]: string } = {};
-        s.playerIds.forEach((pid, i) => {
-            let a = (pid === mp.hostId ? mp.getData('lobby_accent') : mp.getPlayerData(pid, 'lobby_accent')) as string;
-            if (!a || usedAccents.has(a)) {
-                a = FALLBACK_ACCENTS.find(c => !usedAccents.has(c)) || FALLBACK_ACCENTS[i % FALLBACK_ACCENTS.length];
-            }
-            usedAccents.add(a);
-            accents[pid] = a;
-            names[pid] = nameOf(pid);
-        });
-        const fillNames = (text: string) => text.replace(/\{([^}]+)\}/g, (_m, id) => names[id] || 'Someone');
+        const people = lobbyPeople(mp, s.playerIds);
 
         const setProps = (clientId: string) => {
             const view = g.view_for(clientId);
-            view.log = view.log.slice(-80).map(e => ({ ...e, text: fillNames(e.text) }));
+            view.log = view.log.slice(-80);
             mp.setViewProps(clientId, 'game', view);
-            mp.setViewProps(clientId, 'names', names);
-            mp.setViewProps(clientId, 'accents', accents);
+            mp.setViewProps(clientId, 'people', people);
             mp.setViewProps(clientId, 'myId', clientId);
             mp.setViewProps(clientId, 'isHost', clientId === mp.hostId);
-            mp.setViewProps(clientId, 'toast', toastFor(s.lastAction, clientId, names, accents));
         };
 
         setProps(mp.hostId);
@@ -116,40 +103,5 @@ export const HanabiRule: GameRuleInterface = {
         'mainpage': HanabiMainPage,
     }
 };
-
-/** A per-viewer sentence about the last move ("you" when it concerns the viewer). */
-function toastFor(
-    a: LastAction | null,
-    viewer: string,
-    names: { [id: string]: string },
-    accents: { [id: string]: string }
-) {
-    if (!a) return null;
-    const who = (pid: string) => (pid === viewer ? 'You' : names[pid] || 'Someone');
-    const whom = (pid: string) => (pid === viewer ? 'you' : names[pid] || 'someone');
-    let message: string;
-    if (a.type === 'clue' && a.clue && a.targetId) {
-        const n = a.touched ? a.touched.length : 0;
-        const what = a.clue.kind === 'color'
-            ? `${n === 1 ? 'one card is' : `${n} cards are`} ${colorName(a.clue.color)}`
-            : `${n === 1 ? 'one card is a' : `${n} cards are`} ${clueText(a.clue).replace(/s$/, n === 1 ? '' : 's')}`;
-        message = `${who(a.playerId)} told ${whom(a.targetId)}: ${what}`;
-    } else if (a.type === 'play' && a.card) {
-        const c = `${colorName(a.card.color)} ${a.card.value}`;
-        message = a.success ? `${who(a.playerId)} played ${c}` : `${who(a.playerId)} misplayed ${c} - fuse burned`;
-    } else if (a.card) {
-        message = `${who(a.playerId)} discarded ${colorName(a.card.color)} ${a.card.value}`;
-    } else {
-        return null;
-    }
-    return {
-        id: `a${a.id}`,
-        message,
-        bgColor: a.type === 'play' && !a.success ? '#c0392b' : accents[a.playerId] || '#2c3e50',
-        duration: 4000,
-        kind: a.type === 'play' ? (a.success ? 'play' : 'misplay') : a.type,
-        targetsMe: a.targetId === viewer,
-    };
-}
 
 export default HanabiRule;

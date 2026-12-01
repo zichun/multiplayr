@@ -44,7 +44,7 @@ export const VARIANT_INFO: { [v: string]: { name: string; blurb: string } } = {
     [Variant.Classic]: { name: 'Classic', blurb: '5 colours, 50 cards. Max score 25.' },
     [Variant.Rainbow]: { name: 'Multicolour suit', blurb: 'Adds a 6th, multicolour firework (10 cards). Max score 30.' },
     [Variant.RainbowShort]: { name: 'Rare multicolour', blurb: 'The 6th suit has just one card of each value, so every multicolour card is precious. Max score 30.' },
-    [Variant.Wild]: { name: 'Wild multicolour', blurb: 'Multicolour cards are touched by every colour clue, and you can\'t name "multicolour". Max score 30.' },
+    [Variant.Wild]: { name: 'Wild multicolour', blurb: 'Multicolour cards are touched by every colour clue, and multicolour itself can\'t be named. Max score 30.' },
 };
 
 export enum Phase {
@@ -84,8 +84,15 @@ export interface LastAction {
     /** Card ids a clue pointed at. */
     touched?: number[];
     card?: Card;
+    /** 1-based hand slots a clue pointed at. */
+    slots?: number[];
     /** For plays: did it land on a firework? */
     success?: boolean;
+    /** Did this play finish a firework / bring back a clue token? */
+    complete?: boolean;
+    bonus?: boolean;
+    /** For misplays: fuses remaining afterwards. */
+    fusesLeft?: number;
     /** Hand slot (0 = newest/left) the card was played or discarded from. */
     slot?: number;
 }
@@ -97,9 +104,13 @@ export interface LogEntry {
     text: string;
     kind: 'clue' | 'play' | 'misplay' | 'discard' | 'info' | 'end';
     playerId?: string;
+    /** The move behind this entry; absent for info/end lines and in older saves. */
+    action?: LastAction;
 }
 
 export interface GameStateData {
+    /** Fresh per game, so client-side bookkeeping doesn't carry over to a rematch. */
+    gameId?: number;
     phase: Phase;
     variant: Variant;
     colors: Color[];
@@ -137,6 +148,7 @@ export interface ViewPlayer {
 }
 
 export interface ViewState {
+    gameId: number;
     phase: Phase;
     variant: Variant;
     colors: Color[];
@@ -319,7 +331,10 @@ export class HanabiGameState {
     public start_game(seed?: number, firstPlayer?: number) {
         const rand = mulberry32(seed === undefined ? Math.floor(Math.random() * 2 ** 31) : seed);
         const d = this.data;
-        d.deck = shuffle(buildDeck(d.variant), rand);
+        // Number the cards after shuffling: ids reach every client, including for a
+        // player's own hidden cards, so they must not follow colour and value.
+        d.deck = shuffle(buildDeck(d.variant), rand).map((c, id) => ({ ...c, id }));
+        d.gameId = Math.floor(Math.random() * 2 ** 31);
         for (let i = 0; i < d.handSize; i++) {
             for (const pid of d.playerIds) {
                 this.draw(pid);
@@ -368,13 +383,15 @@ export class HanabiGameState {
                 };
             }),
         }));
+        // Copies, not references: the host is a player too, and its views diff props.
         return {
+            gameId: d.gameId || 0,
             phase: d.phase,
             variant: d.variant,
-            colors: d.colors,
+            colors: [...d.colors],
             players,
-            fireworks: d.fireworks,
-            discard: d.discard,
+            fireworks: { ...d.fireworks },
+            discard: [...d.discard],
             deckSize: d.deck.length,
             clues: d.clues,
             fuses: d.fuses,
@@ -385,7 +402,7 @@ export class HanabiGameState {
             score: this.score(),
             maxScore: this.max_score(),
             lastAction: d.lastAction,
-            log: d.log,
+            log: [...d.log],
         };
     }
 
@@ -418,8 +435,8 @@ export class HanabiGameState {
         const what = clue.kind === 'color'
             ? `${n === 1 ? 'card is' : `${n} cards are`} ${colorName(clue.color)}`
             : `${n === 1 ? 'card is a' : `${n} cards are`} ${clue.value}${n === 1 ? '' : 's'}`;
-        this.set_last({ type: 'clue', playerId, targetId, clue, touched });
-        this.log('clue', `{${playerId}} told {${targetId}}: ${what} (slot ${slots.join(', ')}).`, playerId);
+        this.set_last({ type: 'clue', playerId, targetId, clue, touched, slots });
+        this.log('clue', `{${playerId}} told {${targetId}}: ${what} (slot ${slots.join(', ')}).`, playerId, d.lastAction);
         this.end_turn();
     }
 
@@ -430,18 +447,17 @@ export class HanabiGameState {
         const ok = d.fireworks[card.color] === card.value - 1;
         if (ok) {
             d.fireworks[card.color] = card.value;
-            let bonus = '';
-            if (card.value === 5 && d.clues < MAX_CLUES) {
-                d.clues++;
-                bonus = ' The firework is complete - a clue token returns.';
-            }
-            this.set_last({ type: 'play', playerId, card, success: true, slot });
-            this.log('play', `{${playerId}} played ${this.card_name(card)}.${bonus}`, playerId);
+            const complete = card.value === 5;
+            const bonus = complete && d.clues < MAX_CLUES;
+            if (bonus) d.clues++;
+            this.set_last({ type: 'play', playerId, card, success: true, slot, complete, bonus });
+            this.log('play', `{${playerId}} played ${this.card_name(card)}.` +
+                (bonus ? ' The firework is complete - a clue token returns.' : ''), playerId, d.lastAction);
         } else {
             d.discard.push(card);
             d.fuses--;
-            this.set_last({ type: 'play', playerId, card, success: false, slot });
-            this.log('misplay', `{${playerId}} misplayed ${this.card_name(card)} - a fuse burns (${d.fuses} left).`, playerId);
+            this.set_last({ type: 'play', playerId, card, success: false, slot, fusesLeft: d.fuses });
+            this.log('misplay', `{${playerId}} misplayed ${this.card_name(card)} - a fuse burns (${d.fuses} left).`, playerId, d.lastAction);
         }
 
         if (d.fuses <= 0) {
@@ -462,7 +478,7 @@ export class HanabiGameState {
         d.discard.push(card);
         d.clues++;
         this.set_last({ type: 'discard', playerId, card, slot });
-        this.log('discard', `{${playerId}} discarded ${this.card_name(card)}.`, playerId);
+        this.log('discard', `{${playerId}} discarded ${this.card_name(card)}.`, playerId, d.lastAction);
         this.draw_after_action(playerId);
         this.end_turn();
     }
@@ -541,9 +557,9 @@ export class HanabiGameState {
         this.data.lastAction = { id: this.data.nextId++, ...a };
     }
 
-    private log(kind: LogEntry['kind'], text: string, playerId?: string) {
+    private log(kind: LogEntry['kind'], text: string, playerId?: string, action?: LastAction | null) {
         const d = this.data;
-        d.log.push({ id: d.nextId++, turn: d.turnCount, text, kind, playerId });
+        d.log.push({ id: d.nextId++, turn: d.turnCount, text, kind, playerId, ...(action ? { action } : {}) });
         if (d.log.length > 200) d.log.splice(0, d.log.length - 200);
     }
 

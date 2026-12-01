@@ -227,7 +227,7 @@ export const Shell: GameRuleInterface = {
                                 style={{ backgroundColor: this.state.toast.bgColor }}
                                 onClick={this.handleToastClick}
                             >
-                                <span className="toast-icon">📢</span>
+                                <FontAwesomeIcon icon="bullhorn" className="toast-icon" />
                                 <span>{this.state.toast.message}</span>
                             </div>
                         )}

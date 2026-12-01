@@ -235,31 +235,46 @@ export const ItoSubmitClue = (mp: MPType, clientId: string, clue: string) => {
 };
 ```
 
+> [!IMPORTANT]
+> **Copy what you put in view props.** The host is also a player and receives props **by reference**. Passing engine arrays or objects straight through makes `prevProps` and `this.props` the same object on the host's device, so nothing that depends on a prop diff (animation, sound, resetting a selection) ever runs there. Use `[...list]` / `{ ...map }` when building props.
+
 ### 3.4 Composing with Lobby and Game Shell
 All game rules must compose with the `lobby` and `gameshell` plugins to handle the game setup flow and responsive styling shells:
 - **Lobby setup flow**: Clients connect, customize names/colors, and the host starts the game. The host starts the game by invoking `startGame` (e.g. `ItoStartGame`), which sets `lobby_started` to `true` and initializes `ItoGameState` with the active player IDs from the lobby.
 - **Game Shell rendering**: In React views, wrap the game view inside `mp.getPluginView('gameshell', 'HostShell-Main', { links, gameName, topBarContent })`. This provides sidebar navigation links, settings pages, and standard top bar status values (like round indices or lives counts).
 
+### 3.5 What the engine owes the UI
+- **`lastMove` / `lastAction`**: a structured record (`id`, `type`, `playerId`, and the cards, amounts or targets involved) with a new `id` per move. The ticker, animations and sounds are all driven by it. Don't compose display sentences on the host.
+- **`gameId`**: set when a game starts, so client-side bookkeeping doesn't carry over to a rematch.
+- **A per-viewer projection** for hidden information, with a test that secrets are absent. Ids count: number cards **after** shuffling, or the id gives the card away.
+- **Rehydration of older saves**: hosts can resume saved sessions, so give every new field a default when it is missing.
+
 ---
 
 ## 4. UI Player Reference Guidelines
 
-When rendering player names, tags, or references in React views, developers must adhere to strict guidelines. **Raw Client ID string literals (like `"mp-client-xxxx"`) must NEVER be printed directly on the UI.**
+**Raw client ids (like `"mp-client-xxxx"`) must NEVER appear in the UI.** Players are identified by the **name, colour and icon** they picked in the lobby, and games are strongly encouraged to show all three wherever a player appears. See [DESIGN_GUIDE.md §12](./DESIGN_GUIDE.md#12-player-identity).
 
-Always use the standard plugins views:
-- **Badge/Tag with Colors**: Use the `player-tag` plugin view. It prints a styled badge displaying the player's name and accent color:
+- **Tag (icon + name + colour)**, the default for free-standing references:
   ```typescript
-  const playerTag = MP.getPluginView('lobby', 'player-tag', { clientId: id });
-  // Returns: React Element representing the badge
+  mp.getPluginView('lobby', 'player-tag', { clientId: id });
+  // options: size: 'medium', border: false, invertColors: true
   ```
-- **Plain Text Name**: Use the `player-name` plugin view. It prints the plain text name set in the lobby:
+- **Plain text name**:
   ```typescript
-  const playerName = MP.getPluginView('lobby', 'player-name', { clientId: id });
-  // Returns: React Element representing plain text name
+  mp.getPluginView('lobby', 'player-name', { clientId: id });
   ```
-- **Fallback References**: In the event that player names/tags are not configured or available (e.g., custom local mode, or special roles), use:
-  - Relative references: `"Player 1"`, `"Player 2"`.
-  - Assigned role names: `"The Assassin"`, `"Guesser"`.
+- **Dense or inline views** (tickers, board markers, log lines): send identities as a prop and use the shared components.
+  ```typescript
+  import { lobbyPeople, PlayerAvatar, PlayerInline, PeopleText } from '../lobby/players';
+
+  mp.setViewProps(clientId, 'people', lobbyPeople(mp, state.playerIds));   // in onDataChange
+  <PlayerAvatar p={people[id]} size={28} />                                // in a view
+  ```
+- **Engine text** refers to players as `{playerId}` placeholders, resolved in the view by `PeopleText`.
+- **Fallbacks**: unnamed players read `Player 1`, `Player 2` (`lobbyPeople` does this). Roles may use their role name ("Guesser").
+
+Don't hand-roll coloured dots, initials or per-game fallback colour lists.
 
 ---
 
@@ -357,10 +372,14 @@ Every new game rule added to the repository must submit **both** Type A and Type
 If you are an AI assistant tasked with modifying or extending Multiplayr, follow these strict coding guidelines to ensure perfect compatibility:
 
 > [!WARNING]
-> **Host-Only State Mutability**: NEVER attempt to store game state variables directly inside a React component's `this.state` or on the client-side `GameObject` instance. The Host is the *only* device that executes game methods and writes to the `DataStore`. Clients must remain entirely state-free and driven strictly by views and props pushed down by the Host.
+> **Host-Only State Mutability**: NEVER store authoritative game state in a React component's `this.state` or on the client-side `GameObject` instance. The Host is the *only* device that executes game methods and writes to the `DataStore`. Component state is for UI staging only (the current selection, an open panel, a drafted move), and must be reset or re-validated when the host's props change.
 
-*   **Read the Design & Style Language Guide**: You MUST review and strictly adhere to all guidelines in [DESIGN_GUIDE.md](file:///c:/repos/multiplayr/docs/DESIGN_GUIDE.md) before writing styling rules, designing view layouts, or outputting templates.
-*   **Inspect cards & icons instead of guessing**: Icons (0–100 viewBox geometry) and card text (em-based) can't be trusted from source. Before and after editing any `*Assets.ts` icon map or `CardDefinition`, run the headless inspector — `npm run inspect -- icon <module> <id>` for an ASCII preview and `npm run inspect -- card <module> <export>` for a legibility/structure lint. It's far cheaper than spinning up webpack + a browser. See [DESIGN_GUIDE.md §11](file:///c:/repos/multiplayr/docs/DESIGN_GUIDE.md).
+*   **Read the Design & Style Language Guide**: You MUST review and strictly adhere to all guidelines in [DESIGN_GUIDE.md](./DESIGN_GUIDE.md) before writing styling rules, designing view layouts, or outputting templates. Then check the result against its review checklist (§14).
+*   **Model new work on the recent games** (Jaipur, Cockroach Poker, Hooky, Jibber Jabble, Décorum, Hanabi), not on older ones that predate the guide. An old example of something the guide forbids is not permission.
+*   **No emoji, no toasts for routine events**: use icons from the icon engine, a ticker on the table, short animations and synthesized cues ([DESIGN_GUIDE.md §6–§7](./DESIGN_GUIDE.md)).
+*   **Use the shared kit** before writing helpers of your own: `src/client/lib/game-kit` (synth, mute switch, play-once animations, icon component), `src/client/lib/card-renderer/authoring.ts` (icon shorthand), `src/rules/lobby/players.tsx` (player identity).
+*   **Look at what you built**: play it on `/debug?game=<name>` at phone and desktop widths, as host and as client, through to game over. Views can't be judged from source.
+*   **Inspect cards & icons instead of guessing**: Icons (0–100 viewBox geometry) and card text (em-based) can't be trusted from source. Before and after editing any `*Assets.ts` icon map or `CardDefinition`, run the headless inspector — `npm run inspect -- icon <module> <id>` for an ASCII preview and `npm run inspect -- card <module> <export>` for a legibility/structure lint. It's far cheaper than spinning up webpack + a browser. See [DESIGN_GUIDE.md §11](./DESIGN_GUIDE.md).
 *   **Plugin Prefix Safety**: When adding a new composed rule or plugin, verify that you are prefixing any plugin variables appropriately (e.g. `mp.setData('lobby_name', val)` instead of `mp.setData('name', val)`).
 *   **Method Signatures**: All custom methods inside `methods` MUST have `mp: MPType` as their first parameter, and `clientId: string` as their second parameter:
     ```typescript
@@ -368,4 +387,4 @@ If you are an AI assistant tasked with modifying or extending Multiplayr, follow
         myMethod: (mp: MPType, clientId: string, arg1: any) => { ... }
     }
     ```
-*   **Run compile check**: After making changes, always run `npm run buildDev` and `npm test` to ensure that standard types compile correctly and that the automated test suite continues to pass.
+*   **Run compile check**: After making changes, always run `npx tsc --noEmit`, `npm run buildDev` and `npm test` to ensure that types and styles compile and that the automated test suite continues to pass.
