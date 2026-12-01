@@ -352,6 +352,18 @@ export const GAME_ICONS: Record<string, IconObject> = {
         S('cp3', 'triangle', 59, 21, 0.2, 0.26)
     ]),
 
+    // 🏮 Chinatown — a paper lantern: cap, ribbed body, tassel
+    chinatown: icon('lantern', [
+        S('hook', 'rectangle', 50, 12, 0.1, 0.18),
+        S('cap', 'rectangle', 50, 21, 0.64, 0.12),
+        S('body', 'circle', 50, 52, 1.44, 1.12),
+        CUT('rib1', 'rectangle', 35, 52, 0.1, 0.86),
+        CUT('rib2', 'rectangle', 50, 52, 0.1, 0.9),
+        CUT('rib3', 'rectangle', 65, 52, 0.1, 0.86),
+        S('base', 'rectangle', 50, 83, 0.64, 0.12),
+        S('tassel', 'rectangle', 50, 93, 0.12, 0.22)
+    ]),
+
     // 🧩 Project L — an L polyomino
     projectl: icon('polyomino', [
         S('s1', 'rectangle', 40, 29, 0.44, 0.44),

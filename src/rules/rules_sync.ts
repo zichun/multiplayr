@@ -34,6 +34,7 @@ import { CourtisansRule } from './courtisans/courtisans';
 import { MagicalAthletesRule } from './magicalathletes/magicalathletes';
 import { OffWithTheirHeadsRule } from './offwiththeirheads/offwiththeirheads';
 import { ProjectLRule } from './projectl/projectl';
+import { ChinatownRule } from './chinatown/chinatown';
 import { MoonrollersRule } from './moonrollers/moonrollers';
 import { NightZooRule } from './nightzoo/nightzoo';
 import { WingspanRule } from './wingspanpocket/wingspan';
@@ -721,6 +722,14 @@ export const MPRULES = {
         icon: '👑',
         minPlayers: 2,
         maxPlayers: 4
+    },
+    'chinatown': {
+        description: 'Chinatown - Negotiate, Trade & Build Businesses',
+        rules: ['lobby', 'gameshell', 'chinatown'],
+        rule: ChinatownRule,
+        icon: '🏮',
+        minPlayers: 3,
+        maxPlayers: 5
     },
     'projectl': {
         description: 'Project L - Polyomino Puzzle Engine Builder',
