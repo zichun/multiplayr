@@ -11,6 +11,62 @@ import { Tier, TIER_LABEL, TIER_NONSENSE, HintId, EmoteId, EMOTES } from '../JJD
 import { JJPlayer } from '../JJTypes';
 import { sfx, isMuted, setMuted, onMuteChange } from '../JJSound';
 
+// ---------------------------------------------------------------------------
+// Clue timer: a pastel stopwatch pill with a draining bar. Deadlines are in
+// host time, so the host clock (`serverNow`) is used to correct for skew.
+// ---------------------------------------------------------------------------
+
+interface ClueTimerProps {
+    deadline: number;
+    serverNow: number;
+    total: number;          // seconds the countdown started from (bar length)
+    label?: React.ReactNode;
+    sound?: boolean;        // tick-tock through the last 5 seconds
+    small?: boolean;
+}
+
+export class ClueTimer extends React.Component<ClueTimerProps, { now: number }> {
+    public state = { now: Date.now() };
+    private skew = 0;
+    private iv: any = null;
+    private lastSec = -1;
+
+    constructor(p: ClueTimerProps) {
+        super(p);
+        this.skew = Date.now() - p.serverNow;
+    }
+    componentDidMount() { this.iv = setInterval(() => this.setState({ now: Date.now() }), 200); }
+    componentWillUnmount() { clearInterval(this.iv); }
+    componentDidUpdate(prev: ClueTimerProps) {
+        if (prev.serverNow !== this.props.serverNow) this.skew = Date.now() - this.props.serverNow;
+    }
+
+    public render() {
+        const { deadline, total, label, sound, small } = this.props;
+        const leftMs = Math.max(0, deadline - (this.state.now - this.skew));
+        const sec = Math.ceil(leftMs / 1000);
+        if (sound && sec !== this.lastSec && sec > 0 && sec <= 5) sfx.clock(sec);
+        this.lastSec = sec;
+        const frac = total > 0 ? Math.min(1, leftMs / (total * 1000)) : 0;
+        const mm = Math.floor(sec / 60), ss = sec % 60;
+        const cls = ['jj-timer', small ? 'small' : '', sec <= 10 ? 'urgent' : '', sec <= 5 ? 'panic' : ''].join(' ');
+        return (
+            <div className={cls} role="timer" aria-label={`${sec} seconds left`}>
+                <svg className="jj-stopwatch" viewBox="0 0 32 32" width={small ? 22 : 30} height={small ? 22 : 30} aria-hidden>
+                    <rect x="13" y="1.5" width="6" height="4" rx="1.5" fill="#2e2a47" />
+                    <circle cx="16" cy="18" r="12" fill="#fff" stroke="#2e2a47" strokeWidth="3" />
+                    <path d={`M16 18 L16 8 A10 10 0 ${frac > 0.5 ? 1 : 0} 1 ${16 + 10 * Math.sin(2 * Math.PI * Math.min(frac, 0.9999))} ${18 - 10 * Math.cos(2 * Math.PI * Math.min(frac, 0.9999))} Z`}
+                        fill={sec <= 10 ? '#ff6f7d' : '#9fd3f5'} />
+                    <circle cx="16" cy="18" r="2" fill="#2e2a47" />
+                </svg>
+                <b className="secs" key={sec <= 10 ? sec : 'calm'}>{mm > 0 ? `${mm}:${String(ss).padStart(2, '0')}` : sec}</b>
+                {label && <span className="lbl">{label}</span>}
+                <i className="bar"><i style={{ width: `${frac * 100}%` }} /></i>
+            </div>
+        );
+    }
+}
+
 // Pastel block colours, cycled along a word.
 export const BLOCK_COLOURS = ['#ff9aa2', '#ffc28f', '#ffe38f', '#a8e6c4', '#9fd3f5', '#c6b6f7'];
 const TILTS = [-5, 3, -2, 4, -4, 2, -3, 5];

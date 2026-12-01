@@ -23,7 +23,8 @@
 
 import {
     LETTERS, SETUPS, Setup, HOOKY_COUNT, MIN_PLAYERS, MAX_PLAYERS, WORD_LEN, ROBOT_ID,
-    normaliseWord, isWellFormed, isListed, anagramKey, countIn, hookyPointsFor, wordSet, robotCluesFor
+    normaliseWord, isWellFormed, isListed, anagramKey, countIn, hookyPointsFor, wordSet, robotCluesFor,
+    STRICT_WORDS_DEFAULT
 } from './HookyData';
 
 /** Words the robot teacher may say, in a fixed order so seeded games replay exactly. */
@@ -97,6 +98,8 @@ export interface Options {
     seed?: number;
     /** 2-player variant: how many times the robot introduces its class (default from SETUPS[2]). */
     robotIntros?: number;
+    /** Reject words outside the bundled list, even when forced (default STRICT_WORDS_DEFAULT). */
+    strictWords?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -149,6 +152,7 @@ export class HookyGameState {
         const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 31);
         const setup: Setup = { ...SETUPS[n] };
         if (setup.robot && opts.robotIntros !== undefined) setup.robotClues = robotCluesFor(opts.robotIntros);
+        setup.strictWords = opts.strictWords ?? STRICT_WORDS_DEFAULT;
         const d: GameStateData = {
             gameId: seed,
             rngState: seed | 0,
@@ -259,7 +263,7 @@ export class HookyGameState {
         const word = normaliseWord(raw);
         if (!isWellFormed(word)) throw new Error(`Words must be exactly ${WORD_LEN} letters`);
         const listed = isListed(word);
-        if (!listed && !force) throw new Error(`${word} isn't in the word list`);
+        if (!listed && (!force || this.data.setup.strictWords)) throw new Error(`${word} isn't in the word list`);
         return { word, unlisted: !listed };
     }
 

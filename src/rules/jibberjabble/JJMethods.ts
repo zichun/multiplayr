@@ -7,7 +7,8 @@
 import { MPType } from '../../common/interfaces';
 import { JJGameState, GameStateData, SignalKind } from './JJGameState';
 import {
-    MIN_PLAYERS, MAX_PLAYERS, DEFAULT_ROUNDS, MIN_ROUNDS, MAX_ROUNDS, MIN_TEAM_SIZE, MIN_TEAM_PLAYERS, Tier
+    MIN_PLAYERS, MAX_PLAYERS, DEFAULT_ROUNDS, MIN_ROUNDS, MAX_ROUNDS, MIN_TEAM_SIZE, MIN_TEAM_PLAYERS, Tier,
+    TimerMode, TIMER_WORD_SECS, TIMER_RIVAL_SECS, DEFAULT_TIMER_WORD, DEFAULT_TIMER_RIVAL
 } from './JJData';
 
 export function rehydrate(raw: any): JJGameState {
@@ -50,8 +51,50 @@ export function teamModeOn(mp: MPType, playerCount: number): boolean {
 
 const act = (mp: MPType, fn: (gs: JJGameState) => void) => {
     const gs = getGameState(mp);
-    fn(gs);
+    // A letter that arrives after the clue timer ran out doesn't count.
+    const expired = gs.expire_timers();
+    try {
+        fn(gs);
+    } catch (e) {
+        if (expired) mp.setData('gameState', gs);
+        throw e;
+    }
     mp.setData('gameState', gs);
+};
+
+/** Lobby timer settings as stored in global data (`jj_timer`, `jj_timer_word`, `jj_timer_rival`). */
+export function lobbyTimer(mp: MPType): { mode: TimerMode; secs: number } {
+    const raw = mp.getData('jj_timer');
+    const mode: TimerMode = raw === 'word' || raw === 'rival' ? raw : 'off';
+    const word = Number(mp.getData('jj_timer_word')) || DEFAULT_TIMER_WORD;
+    const rival = Number(mp.getData('jj_timer_rival')) || DEFAULT_TIMER_RIVAL;
+    return { mode, secs: mode === 'rival' ? rival : word };
+}
+
+/**
+ * Host only: arm one alarm for the earliest clue deadline, which calls the
+ * `timeUp` method when it rings. Re-armed on every data change.
+ */
+const alarms = new Map<string, { at: number; handle: any }>();
+export function armClueTimer(mp: MPType, gs: JJGameState) {
+    const key = String(mp.hostId);
+    const at = gs.nextDeadline();
+    const cur = alarms.get(key);
+    if (cur && cur.at === at) return;
+    if (cur) { clearTimeout(cur.handle); alarms.delete(key); }
+    if (at == null) return;
+    const handle = setTimeout(() => {
+        alarms.delete(key);
+        try { (mp as any).timeUp(); } catch (e) { /* game moved on */ }
+    }, Math.max(0, at - Date.now()) + 60);
+    if (handle && typeof handle.unref === 'function') handle.unref();
+    alarms.set(key, { at, handle });
+}
+
+export const JJTimeUp = (mp: MPType, clientId: string) => {
+    if (clientId !== mp.hostId) throw new Error('Only the host keeps time');
+    const gs = getGameState(mp);
+    if (gs.expire_timers()) mp.setData('gameState', gs);
 };
 
 // ---- lifecycle ----
@@ -73,6 +116,7 @@ function startFresh(mp: MPType) {
         cluesPerRound: Number(mp.getData('jj_clues')) === 2 ? 2 : 3,
         hints: mp.getData('jj_hints') !== false,
         cardMode: mp.getData('jj_cards') === 'mixed' ? 'mixed' : 'fixed',
+        timer: lobbyTimer(mp),
         teams
     });
     mp.setData('gameState', gs);
@@ -92,6 +136,12 @@ export const JJSetOption = (mp: MPType, clientId: string, key: string, value: an
         mp.setData('jj_clues', Number(value) === 2 ? 2 : 3);
     } else if (key === 'hints') {
         mp.setData('jj_hints', !!value);
+    } else if (key === 'timer') {
+        mp.setData('jj_timer', value === 'word' || value === 'rival' ? value : 'off');
+    } else if (key === 'timerWord') {
+        if (TIMER_WORD_SECS.indexOf(Number(value)) !== -1) mp.setData('jj_timer_word', Number(value));
+    } else if (key === 'timerRival') {
+        if (TIMER_RIVAL_SECS.indexOf(Number(value)) !== -1) mp.setData('jj_timer_rival', Number(value));
     } else if (key === 'cards') {
         mp.setData('jj_cards', value === 'mixed' ? 'mixed' : 'fixed');
     } else if (key === 'mode') {

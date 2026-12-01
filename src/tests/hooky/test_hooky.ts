@@ -313,12 +313,34 @@ describe('Hooky', () => {
             assert.equal(e.count, countIn(e.word!, gs.hand(id)));
         });
 
-        it('unlisted words need force, and are flagged', () => {
+        it('strict words is on by default and rejects unlisted words even when forced', () => {
             const gs = fresh();
+            assert.equal(gs.setup().strictWords, true);
+            const id = gs.activeId()!;
+            const w = gs.hand(id)[0] + 'QQQQ';
+            assert.throws(() => gs.give_clue(id, w), /word list/);
+            assert.throws(() => gs.give_clue(id, w, true), /word list/);
+            giveClues(gs);
+            const p = gs.activeId()!;
+            const t = gs.order().find(o => o !== p)!;
+            assert.throws(() => gs.ask(p, t, 'QQQQZ', true), /word list/);
+        });
+
+        it('with strict words off, unlisted words need force, and are flagged', () => {
+            const gs = new HookyGameState(IDS);
+            gs.start_game({ seed: 7, strictWords: false });
             const id = gs.activeId()!;
             const w = gs.hand(id)[0] + 'QQQQ';
             assert.throws(() => gs.give_clue(id, w), /word list/);
             gs.give_clue(id, w, true);
+            assert.equal(gs.get_data().log[0].unlisted, true);
+        });
+
+        it('older saves without the option behave as strict words off', () => {
+            const gs = fresh();
+            delete gs.get_data().setup.strictWords;
+            const id = gs.activeId()!;
+            gs.give_clue(id, gs.hand(id)[0] + 'QQQQ', true);
             assert.equal(gs.get_data().log[0].unlisted, true);
         });
 

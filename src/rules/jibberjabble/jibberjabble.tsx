@@ -18,7 +18,7 @@ import { JJHostLobby, JJClientLobby, JJMainPage } from './views/JJViews';
 import {
     JJStartGame, JJSetOption, JJRestartGame, JJBackToLobby, JJChooseTier, JJChooseWord, JJAddLetter,
     JJStopClue, JJSignal, JJSubmitGuess, JJAllowGuess, JJNextRound, JJUseHint, JJSetTeam, JJShuffleTeams,
-    rehydrate, resolveTeams, collectPlayers
+    JJTimeUp, rehydrate, resolveTeams, collectPlayers, armClueTimer
 } from './JJMethods';
 import { Phase } from './JJGameState';
 import { TEAMS } from './JJData';
@@ -53,6 +53,9 @@ export const JibberJabbleRule: GameRuleInterface = {
         jj_clues: 3,
         jj_hints: true,
         jj_cards: 'fixed',
+        jj_timer: 'off',
+        jj_timer_word: 90,
+        jj_timer_rival: 30,
         jj_mode: 'coop',
         jj_teams: {}
     },
@@ -83,6 +86,9 @@ export const JibberJabbleRule: GameRuleInterface = {
 
         const d = gs.get_data();
         if (!d || !d.lanes) return showLobby();     // a save from before team mode
+        armClueTimer(mp, gs);
+        const serverNow = Date.now();
+        const tm = gs.timer();
         const order = gs.get_player_order();
         const players = playerInfo(mp, order, id => d.teamMode ? gs.laneOf(id) : null);
         const secret = gs.secretWord();
@@ -120,7 +126,9 @@ export const JibberJabbleRule: GameRuleInterface = {
                     guesses: myDone ? R.guesses : null,
                     guessesLeft: R.guessesLeft,
                     correct: myDone ? R.correct : null,
-                    overruled: R.overruled
+                    overruled: R.overruled,
+                    deadline: gs.phase(ri) === Phase.Spell ? (R.spellDeadline ?? null) : null,
+                    timedOut: !!R.timedOut
                 };
             }
             // Finished rounds are public; the current round's records only once
@@ -154,6 +162,11 @@ export const JibberJabbleRule: GameRuleInterface = {
                 emotes: d.emotes,
                 hintsEnabled: d.hintsEnabled,
                 cardMode: d.cardMode === 'mixed' ? 'mixed' : 'fixed',
+                timerMode: tm.mode,
+                timerSecs: tm.secs,
+                spellDeadline: phase === Phase.Spell ? (L.spellDeadline ?? null) : null,
+                timedOut: !!L.timedOut,
+                serverNow,
                 hints: d.hints,
                 history: L.history,
                 tierCounts: gs.tierCountsSoFar(li),
@@ -212,7 +225,8 @@ export const JibberJabbleRule: GameRuleInterface = {
         'submitGuess': JJSubmitGuess,
         'allowGuess': JJAllowGuess,
         'nextRound': JJNextRound,
-        'useHint': JJUseHint
+        'useHint': JJUseHint,
+        'timeUp': JJTimeUp
     },
 
     views: {

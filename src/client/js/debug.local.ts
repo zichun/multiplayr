@@ -36,7 +36,8 @@ const DEFAULT_CLIENTS: Record<string, number> = {
     parks: 2,
     jibberjabble: 3,
     hooky: 3,
-    chinatown: 3
+    chinatown: 3,
+    hanabi: 3
 };
 
 const GAME_NAMES: Record<string, string> = {
@@ -58,7 +59,8 @@ const GAME_NAMES: Record<string, string> = {
     parks: 'Parks',
     jibberjabble: 'Jibber Jabble',
     hooky: 'Hooky',
-    chinatown: 'Chinatown'
+    chinatown: 'Chinatown',
+    hanabi: 'Hanabi'
 };
 
 function getDebugConfigs(): Record<string, any> {

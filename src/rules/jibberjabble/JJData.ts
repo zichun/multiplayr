@@ -20,8 +20,18 @@ export const MAX_PLAYERS = 12;
 export const DEFAULT_ROUNDS = 6;
 export const MIN_ROUNDS = 3;
 export const MAX_ROUNDS = 12;
-export const MAX_CLUE_LEN = 16;
+export const MAX_CLUE_LEN = 15;
 export const MAX_SIGNALS = 16;
+
+// Optional clue-giving timer (the Guesser always has unlimited time).
+//   word  — a flat countdown per word, from the moment the word is picked;
+//   rival — team mode only: a countdown starts once the other team has
+//           finished giving its clues.
+export type TimerMode = 'off' | 'word' | 'rival';
+export const TIMER_WORD_SECS = [60, 90, 120, 180];
+export const TIMER_RIVAL_SECS = [15, 30, 45, 60];
+export const DEFAULT_TIMER_WORD = 90;
+export const DEFAULT_TIMER_RIVAL = 30;
 
 // Team mode (2 teams racing on the same word)
 export const MIN_TEAM_SIZE = 3;

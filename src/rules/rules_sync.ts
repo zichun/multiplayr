@@ -46,6 +46,7 @@ import { JibberJabbleRule } from './jibberjabble/jibberjabble';
 import { HookyRule } from './hooky/hooky';
 import { CritterKitchenRule } from './critterkitchen/critterkitchen';
 import { DecorumRule } from './decorum/decorum';
+import { HanabiRule } from './hanabi/hanabi';
 
 
 const CoupDebugger = NewDebuggerRule(
@@ -835,6 +836,14 @@ export const MPRULES = {
         icon: '🛋️',
         minPlayers: 2,
         maxPlayers: 4
+    },
+    'hanabi': {
+        description: 'Hanabi - Cooperative Fireworks with Hidden Hands',
+        rules: ['lobby', 'gameshell', 'hanabi'],
+        rule: HanabiRule,
+        icon: '🎆',
+        minPlayers: 2,
+        maxPlayers: 5
     }
 };
 

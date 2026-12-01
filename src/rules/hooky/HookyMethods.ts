@@ -6,7 +6,7 @@
 
 import { MPType } from '../../common/interfaces';
 import { HookyGameState, GameStateData } from './HookyGameState';
-import { MIN_PLAYERS, MAX_PLAYERS, ROBOT_INTROS_DEFAULT, clampRobotIntros } from './HookyData';
+import { MIN_PLAYERS, MAX_PLAYERS, ROBOT_INTROS_DEFAULT, STRICT_WORDS_DEFAULT, clampRobotIntros } from './HookyData';
 
 export function rehydrate(raw: any): HookyGameState {
     return typeof raw.get_data === 'function'
@@ -39,7 +39,7 @@ function startFresh(mp: MPType) {
         throw new Error(`Hooky needs ${MIN_PLAYERS} to ${MAX_PLAYERS} players.`);
     }
     const gs = new HookyGameState(players);
-    gs.start_game({ robotIntros: robotIntrosOf(mp) });
+    gs.start_game({ robotIntros: robotIntrosOf(mp), strictWords: strictWordsOf(mp) });
     mp.setData('gameState', gs);
 }
 
@@ -49,9 +49,16 @@ export const robotIntrosOf = (mp: MPType): number => {
     return v === null || v === undefined ? ROBOT_INTROS_DEFAULT : clampRobotIntros(v);
 };
 
+/** The host's "strict words" lobby option. */
+export const strictWordsOf = (mp: MPType): boolean => {
+    const v = mp.getData('hk_strict_words');
+    return v === null || v === undefined ? STRICT_WORDS_DEFAULT : !!v;
+};
+
 export const HKSetOption = (mp: MPType, clientId: string, key: string, value: any) => {
     if (clientId !== mp.hostId) throw new Error('Only the host can change options');
     if (key === 'robotIntros') mp.setData('hk_robot_intros', clampRobotIntros(value));
+    else if (key === 'strictWords') mp.setData('hk_strict_words', !!value);
 };
 
 export const HKStartGame = (mp: MPType) => {

@@ -1,0 +1,825 @@
+/**
+ * hanabi.scss - Neo-brutalist tabletop skin with a night-sky fireworks strip.
+ * All rules are scoped under `.hanabi-game` or `.hb-*` classes.
+ */
+
+$hb-ink: #111;
+$hb-paper: #fbfbfb;
+$hb-night: #1d2340;
+$hb-night-2: #2b3360;
+$hb-red: #e74c3c;
+$hb-yellow: #f5c342;
+$hb-green: #2ecc71;
+$hb-blue: #3498db;
+$hb-white: #f3f1ea;
+$hb-orange: #ff9f1c;
+$hb-rainbow: linear-gradient(135deg, #e74c3c 0%, #f5c342 25%, #2ecc71 50%, #3498db 75%, #9b59b6 100%);
+
+@mixin suit-colors {
+  &.c-red { background: $hb-red; }
+  &.c-yellow { background: $hb-yellow; }
+  &.c-green { background: $hb-green; }
+  &.c-blue { background: $hb-blue; }
+  &.c-white { background: $hb-white; }
+  &.c-rainbow { background: $hb-rainbow; }
+}
+
+@keyframes hb-flash {
+  0%, 100% { box-shadow: 0 0 0 2px $hb-ink, 0 0 0 5px $hb-orange; }
+  50% { box-shadow: 0 0 0 2px $hb-ink, 0 0 0 9px rgba(255, 159, 28, 0.25); }
+}
+
+@keyframes hb-pop {
+  0% { transform: scale(0.5) rotate(-8deg); }
+  70% { transform: scale(1.12) rotate(2deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+
+.hanabi-game, .hb-panel {
+  font-family: 'Outfit', 'Inter', sans-serif;
+  color: $hb-ink;
+  box-sizing: border-box;
+
+  *, *::before, *::after { box-sizing: border-box; }
+}
+
+.hanabi-game {
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hb-panel {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+  h3 {
+    margin: 6px 0 0;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    font-weight: 900;
+    font-size: 1em;
+    border-bottom: 4px solid $hb-ink;
+    padding-bottom: 6px;
+  }
+
+  p, li { line-height: 1.45; }
+  ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+}
+
+.hb-muted { color: #666; font-size: 0.85em; }
+.hb-center { text-align: center; }
+
+.hb-note {
+  margin: 12px auto 0;
+  max-width: 480px;
+  background: $hb-yellow;
+  border: 3px solid $hb-ink;
+  box-shadow: 4px 4px 0 $hb-ink;
+  padding: 12px;
+  font-weight: 800;
+  text-align: center;
+
+  &.is-quiet { background: #fff; font-weight: 700; }
+}
+
+// ---------------------------------------------------------------------------
+// Buttons
+// ---------------------------------------------------------------------------
+
+.hb-btn {
+  font-family: inherit;
+  font-weight: 900;
+  font-size: 0.95em;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  min-height: 44px;
+  padding: 8px 16px;
+  background: #fff;
+  color: $hb-ink;
+  border: 3px solid $hb-ink;
+  box-shadow: 4px 4px 0 $hb-ink;
+  cursor: pointer;
+  transition: transform 0.12s, box-shadow 0.12s;
+
+  &:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 5px 5px 0 $hb-ink; }
+  &:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 2px 2px 0 $hb-ink; }
+  &:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: 2px 2px 0 $hb-ink; }
+
+  &.is-primary { background: $hb-orange; }
+  &.is-danger { background: $hb-red; color: #fff; }
+  &.is-block { width: 100%; text-transform: none; }
+  &.is-icon { padding: 8px 12px; font-size: 1.2em; }
+}
+
+.hb-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  &.is-center { justify-content: center; }
+}
+
+// ---------------------------------------------------------------------------
+// Lobby variants
+// ---------------------------------------------------------------------------
+
+.hb-variants {
+  max-width: 520px;
+  width: 100%;
+  margin: 8px auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  h3 {
+    margin: 0;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    font-weight: 900;
+    border-bottom: 4px solid $hb-ink;
+    padding-bottom: 6px;
+  }
+}
+
+.hb-variant {
+  font-family: inherit;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  background: #fff;
+  color: $hb-ink;
+  border: 3px solid $hb-ink;
+  box-shadow: 3px 3px 0 $hb-ink;
+  cursor: pointer;
+
+  &:disabled { cursor: default; opacity: 0.55; }
+  &.is-on { background: $hb-yellow; opacity: 1; box-shadow: inset 0 0 0 2px $hb-ink, 3px 3px 0 $hb-ink; }
+  &:disabled:not(.is-on) { opacity: 0.45; }
+}
+
+.hb-variant-name {
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  .hb-sym { width: 16px; height: 16px; }
+}
+
+.hb-variant-blurb { font-size: 0.85em; color: #444; }
+
+// ---------------------------------------------------------------------------
+// Suit symbols
+// ---------------------------------------------------------------------------
+
+.hb-sym {
+  display: block;
+  width: 1em;
+  height: 1em;
+  fill: $hb-ink;
+}
+
+// ---------------------------------------------------------------------------
+// Cards
+// ---------------------------------------------------------------------------
+
+.hb-card-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+
+.hb-card {
+  position: relative;
+  font-family: inherit;
+  padding: 0;
+  border: 2px solid $hb-ink;
+  border-radius: 6px;
+  color: $hb-ink;
+  box-shadow: 3px 3px 0 $hb-ink;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
+  -webkit-tap-highlight-color: transparent;
+
+  &:disabled { cursor: default; opacity: 1; }
+  &.is-tappable { cursor: pointer; }
+
+  &.is-sm { width: 30px; height: 42px; font-size: 11px; border-radius: 4px; box-shadow: 2px 2px 0 $hb-ink; }
+  &.is-md { width: 46px; height: 64px; font-size: 14px; }
+  &.is-lg { width: 58px; height: 82px; font-size: 16px; }
+
+  @include suit-colors;
+
+  &.is-back {
+    background: repeating-linear-gradient(45deg, $hb-night 0 6px, $hb-night-2 6px 12px);
+    color: #fff;
+    @include suit-colors;
+
+    &[class*='c-'] { color: $hb-ink; }
+    .hb-sym { fill: currentColor; }
+  }
+
+  &.is-back:not([class*=' c-']) .hb-card-value { text-shadow: 0 1px 0 $hb-ink; }
+
+  // Clued: a notch in the top-right corner
+  &.is-clued::after {
+    content: '';
+    position: absolute;
+    top: -1px;
+    right: -1px;
+    width: 0;
+    height: 0;
+    border-style: solid;
+    border-width: 0 14px 14px 0;
+    border-color: transparent $hb-orange transparent transparent;
+    filter: drop-shadow(-1px 1px 0 $hb-ink);
+  }
+
+  &.is-selected {
+    transform: translateY(-8px);
+    box-shadow: 0 0 0 3px $hb-orange, 4px 10px 0 $hb-ink;
+  }
+
+  &.is-flash { animation: hb-flash 1.2s ease-in-out 3; }
+  &.is-preview { transform: translateY(-6px); box-shadow: 0 0 0 3px $hb-orange, 3px 9px 0 $hb-ink; }
+  &.is-dim { opacity: 0.35; }
+}
+
+.hb-card-value {
+  font-weight: 900;
+  font-size: 2.2em;
+  line-height: 1;
+
+  &.is-unknown { font-size: 1.6em; opacity: 0.75; }
+}
+
+.hb-card.is-back .hb-card-value { margin-top: -0.35em; }
+
+.hb-card-corner {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+
+  .hb-sym { width: 0.8em; height: 0.8em; }
+  &.is-bottom { top: auto; left: auto; bottom: 3px; right: 3px; transform: rotate(180deg); }
+}
+
+.hb-card.is-sm .hb-card-corner { display: none; }
+.hb-card.is-sm .hb-card-value { font-size: 1.6em; }
+
+// Knowledge strip: inside a hidden card (bottom) or under a teammate's card.
+.hb-know {
+  position: absolute;
+  bottom: 3px;
+  left: 2px;
+  right: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+
+  &.is-external {
+    position: static;
+    width: 100%;
+    min-height: 16px;
+    color: $hb-ink;
+  }
+
+  &.is-empty { visibility: hidden; }
+}
+
+.hb-know-colors {
+  display: flex;
+  gap: 1px;
+  justify-content: center;
+}
+
+.hb-pip {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px solid $hb-ink;
+  @include suit-colors;
+
+  &.is-out { opacity: 0.12; }
+}
+
+.hb-know-values {
+  display: flex;
+  gap: 1px;
+  justify-content: center;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1;
+
+  span.is-out { opacity: 0.18; text-decoration: line-through; }
+}
+
+.hb-card.is-lg .hb-know-values { font-size: 10px; }
+.hb-card.is-lg .hb-pip { width: 7px; height: 7px; }
+
+// ---------------------------------------------------------------------------
+// Status bar
+// ---------------------------------------------------------------------------
+
+.hb-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 6px;
+  background: #fff;
+  border: 3px solid $hb-ink;
+  box-shadow: 4px 4px 0 $hb-ink;
+  padding: 6px 8px;
+}
+
+.hb-tokens, .hb-stat {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+
+.hb-tokens-label, .hb-stat-label {
+  font-size: 0.65em;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #555;
+}
+
+.hb-tokens-count { display: none; }
+
+.hb-token-row { display: flex; gap: 3px; }
+
+.hb-token {
+  width: 13px;
+  height: 13px;
+  border: 2px solid $hb-ink;
+  border-radius: 50%;
+
+  &.is-clue { background: $hb-blue; }
+  &.is-fuse { background: $hb-red; transform: rotate(45deg); border-radius: 2px; }
+  &.is-spent { background: transparent; opacity: 0.35; }
+}
+
+.hb-stat b { font-size: 1.15em; font-weight: 900; line-height: 1; }
+.hb-stat small { font-size: 0.7em; color: #666; }
+
+.hb-turn {
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-end;
+  font-weight: 900;
+  text-transform: uppercase;
+  font-size: 0.85em;
+  letter-spacing: 0.5px;
+
+  &.is-mine {
+    background: $hb-orange;
+    border: 2px solid $hb-ink;
+    padding: 2px 8px;
+  }
+}
+
+.hb-final {
+  font-size: 0.8em;
+  color: $hb-red;
+  text-transform: none;
+}
+
+.hb-turn.is-mine .hb-final { color: $hb-ink; }
+
+// ---------------------------------------------------------------------------
+// Fireworks
+// ---------------------------------------------------------------------------
+
+.hb-fireworks {
+  display: flex;
+  justify-content: safe center;
+  gap: 8px;
+  padding: 12px 10px 10px;
+  overflow-x: auto;
+  background:
+    radial-gradient(circle at 15% 30%, rgba(255, 255, 255, 0.5) 0 1px, transparent 2px),
+    radial-gradient(circle at 70% 20%, rgba(255, 255, 255, 0.4) 0 1px, transparent 2px),
+    radial-gradient(circle at 40% 75%, rgba(255, 255, 255, 0.3) 0 1px, transparent 2px),
+    radial-gradient(circle at 90% 65%, rgba(255, 255, 255, 0.4) 0 1px, transparent 2px),
+    $hb-night;
+  border: 3px solid $hb-ink;
+  box-shadow: 4px 4px 0 $hb-ink;
+}
+
+.hb-firework {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+
+  .hb-card.is-flash { animation: hb-pop 0.5s ease-out, hb-flash 1.2s ease-in-out 0.5s 2; }
+  &.is-complete .hb-card { box-shadow: 0 0 0 3px $hb-yellow, 3px 3px 0 $hb-ink; }
+}
+
+.hb-slot {
+  width: 46px;
+  height: 64px;
+  border: 2px dashed rgba(255, 255, 255, 0.55);
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent !important;
+
+  .hb-sym { width: 20px; height: 20px; fill: rgba(255, 255, 255, 0.45); }
+}
+
+.hb-firework-steps {
+  display: flex;
+  gap: 2px;
+
+  span {
+    width: 7px;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.18) !important;
+
+    &.is-lit {
+      @include suit-colors;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Last move
+// ---------------------------------------------------------------------------
+
+.hb-last {
+  background: #fff;
+  border: 2px solid $hb-ink;
+  border-left-width: 8px;
+  padding: 6px 10px;
+  font-weight: 700;
+  font-size: 0.9em;
+
+  &.is-empty { color: #777; font-weight: 600; }
+  &.k-clue { border-left-color: $hb-blue; }
+  &.k-play { border-left-color: $hb-green; }
+  &.k-misplay { border-left-color: $hb-red; background: #fdecea; }
+  &.k-discard { border-left-color: #888; }
+  &.k-end { border-left-color: $hb-orange; }
+}
+
+// ---------------------------------------------------------------------------
+// Seats (hands)
+// ---------------------------------------------------------------------------
+
+.hb-seats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+
+  & > .hb-seat { flex: 1 1 300px; min-width: 0; }
+}
+
+.hb-seat {
+  background: #fff;
+  border: 3px solid $hb-ink;
+  box-shadow: 4px 4px 0 $hb-ink;
+  padding: 6px 8px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  &.is-active { box-shadow: 4px 4px 0 $hb-orange, 4px 4px 0 2px $hb-ink; }
+  &.is-target { background: #fff6e6; }
+  &.is-me { background: #f4f5fb; }
+}
+
+.hb-seat-head {
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: none;
+  border: none;
+  padding: 2px 0;
+  min-height: 32px;
+  color: $hb-ink;
+  text-align: left;
+  cursor: pointer;
+
+  &:disabled, &.is-static { cursor: default; }
+}
+
+.hb-seat-hint {
+  font-size: 0.75em;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #666;
+}
+
+.hb-seat.is-cluable .hb-seat-hint {
+  color: $hb-ink;
+  background: $hb-orange;
+  border: 2px solid $hb-ink;
+  padding: 2px 8px;
+}
+
+.hb-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 900;
+  font-size: 0.95em;
+
+  .hb-tag-dot {
+    width: 12px;
+    height: 12px;
+    border: 2px solid $hb-ink;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  &.is-active::after {
+    content: 'TURN';
+    font-size: 0.65em;
+    letter-spacing: 1px;
+    background: $hb-ink;
+    color: #fff;
+    padding: 1px 5px;
+  }
+}
+
+.hb-hand {
+  display: flex;
+  gap: 6px;
+  justify-content: safe center;
+  overflow-x: auto;
+  padding: 10px 6px 6px;
+
+  &.is-mine { gap: 8px; padding-top: 14px; }
+}
+
+.hb-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hb-hint {
+  font-size: 0.8em;
+  font-weight: 700;
+  text-align: center;
+  color: #555;
+}
+
+// ---------------------------------------------------------------------------
+// Clue panel
+// ---------------------------------------------------------------------------
+
+.hb-clue-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 2px dashed $hb-ink;
+  padding-top: 8px;
+}
+
+.hb-clue-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.hb-clue-btn {
+  font-family: inherit;
+  width: 44px;
+  height: 44px;
+  border: 2px solid $hb-ink;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 1.3em;
+  font-weight: 900;
+  color: $hb-ink;
+  box-shadow: 2px 2px 0 $hb-ink;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  @include suit-colors;
+
+  .hb-sym { width: 20px; height: 20px; }
+  &:disabled { opacity: 0.2; cursor: not-allowed; box-shadow: none; }
+  &.is-on { transform: translate(2px, 2px); box-shadow: 0 0 0 3px $hb-orange; }
+}
+
+// ---------------------------------------------------------------------------
+// Discards
+// ---------------------------------------------------------------------------
+
+.hb-discard-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 3px solid $hb-ink;
+  box-shadow: 4px 4px 0 $hb-ink;
+  background: #fff;
+  padding: 8px;
+}
+
+.hb-dg-row {
+  display: grid;
+  grid-template-columns: 32px repeat(5, 1fr);
+  gap: 4px;
+  align-items: center;
+
+  &.is-head span { text-align: center; font-weight: 900; }
+}
+
+.hb-dg-color {
+  width: 28px;
+  height: 28px;
+  border: 2px solid $hb-ink;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  @include suit-colors;
+
+  .hb-sym { width: 14px; height: 14px; }
+}
+
+.hb-dg-cell {
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 2px;
+  border: 2px solid transparent;
+  border-radius: 4px;
+
+  i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: $hb-ink;
+    border: 2px solid $hb-ink;
+
+    &.is-gone { background: transparent; opacity: 0.4; }
+  }
+
+  &.is-critical { background: #fff3cd; border-color: $hb-yellow; }
+  &.is-lost { background: #fdecea; border-color: $hb-red; i { opacity: 0.3; } }
+  &.is-played { opacity: 0.25; }
+}
+
+.hb-key {
+  display: inline-block;
+  padding: 0 6px;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  font-weight: 700;
+
+  &.is-critical { background: #fff3cd; border-color: $hb-yellow; }
+  &.is-lost { background: #fdecea; border-color: $hb-red; }
+  &.is-played { background: #eee; }
+}
+
+.hb-discard-pile {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+// ---------------------------------------------------------------------------
+// Log
+// ---------------------------------------------------------------------------
+
+.hb-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  li {
+    background: #fff;
+    border: 2px solid $hb-ink;
+    border-left-width: 6px;
+    padding: 5px 8px;
+    font-size: 0.9em;
+    display: flex;
+    gap: 8px;
+  }
+
+  li.k-clue { border-left-color: $hb-blue; }
+  li.k-play { border-left-color: $hb-green; }
+  li.k-misplay { border-left-color: $hb-red; }
+  li.k-discard { border-left-color: #888; }
+  li.k-end { border-left-color: $hb-orange; font-weight: 800; }
+}
+
+.hb-log-turn {
+  font-weight: 900;
+  color: #888;
+  min-width: 20px;
+}
+
+// ---------------------------------------------------------------------------
+// Rules
+// ---------------------------------------------------------------------------
+
+.hb-rating-table {
+  border-collapse: collapse;
+  border: 3px solid $hb-ink;
+
+  td { border: 1px solid $hb-ink; padding: 4px 8px; }
+  td:first-child { font-weight: 900; white-space: nowrap; }
+}
+
+// ---------------------------------------------------------------------------
+// Game over
+// ---------------------------------------------------------------------------
+
+.hb-gameover {
+  text-align: center;
+  background: $hb-yellow;
+  border: 4px solid $hb-ink;
+  box-shadow: 6px 6px 0 $hb-ink;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+
+  &.r-fuses { background: $hb-red; color: #fff; }
+  &.r-perfect { background: $hb-green; }
+
+  h2 {
+    margin: 0;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    font-weight: 900;
+  }
+
+  p { margin: 0; font-weight: 700; }
+}
+
+.hb-final-score {
+  font-size: 3.5em;
+  font-weight: 900;
+  line-height: 1;
+
+  small { font-size: 0.4em; opacity: 0.7; }
+}
+
+// ---------------------------------------------------------------------------
+// Fluid sizing: your own hand and the fireworks row shrink to fit narrow
+// phones instead of scrolling sideways.
+// ---------------------------------------------------------------------------
+
+.hb-hand.is-mine,
+.hb-fireworks {
+  .hb-card-wrap,
+  & > .hb-firework {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+.hb-hand.is-mine {
+  padding-left: 2px;
+  padding-right: 2px;
+
+  .hb-card-wrap { max-width: 64px; }
+  .hb-card.is-lg { width: 100%; height: auto; aspect-ratio: 58 / 82; }
+}
+
+.hb-fireworks {
+  gap: 6px;
+
+  & > .hb-firework { max-width: 52px; }
+  .hb-card-wrap { width: 100%; }
+  .hb-card.is-md, .hb-slot { width: 100%; height: auto; aspect-ratio: 46 / 64; }
+}

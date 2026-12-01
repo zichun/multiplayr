@@ -1,5 +1,10 @@
 /**
  * cockroach.tsx - Main Cockroach Poker: Royal game rule definition
+ *
+ * Composes the lobby + gameshell plugins and, on each host tick, rehydrates the
+ * engine and distributes view props. Secrets: only the last sender, and the
+ * current receiver once they have peeked, are sent the face of the card in
+ * transit, and each player only receives their own hand.
  */
 
 import Lobby from '../lobby/lobby';
@@ -20,6 +25,7 @@ import {
 import {
     CockroachStartGame,
     CockroachPassCard,
+    CockroachPeekCard,
     CockroachDecideCard,
     CockroachResolveSpecial,
     CockroachRestartGame,
@@ -27,6 +33,23 @@ import {
 } from './CockroachMethods';
 
 import { CockroachGameState } from './CockroachGameState';
+
+export interface CPPlayer {
+    name: string;
+    accent: string;
+}
+
+const FALLBACK_ACCENTS = ['#ef7a54', '#457fc4', '#2fae6e', '#d9428c', '#f2b229', '#7a5ae0'];
+
+function identity(mp: MPType, id: string, idx: number): CPPlayer {
+    const read = (key: string) => id === mp.hostId ? mp.getData(key) : mp.getPlayerData(id, key);
+    const name = read('lobby_name');
+    const accent = read('lobby_accent');
+    return {
+        name: name && String(name).trim() ? String(name) : `Player ${idx + 1}`,
+        accent: accent && String(accent).trim() ? String(accent) : FALLBACK_ACCENTS[idx % FALLBACK_ACCENTS.length]
+    };
+}
 
 export const CockroachRule: GameRuleInterface = {
     name: 'cockroach',
@@ -43,6 +66,11 @@ export const CockroachRule: GameRuleInterface = {
         const started = mp.getData('lobby_started');
 
         const showLobby = () => {
+            const ids = [mp.hostId];
+            mp.playersForEach((clientId) => ids.push(clientId));
+            const lobbyPlayers = ids.map((id, i) => ({ id, ...identity(mp, id, i) }));
+            mp.setViewProps(mp.hostId, 'lobbyPlayers', lobbyPlayers);
+            mp.playersForEach((clientId) => mp.setViewProps(clientId, 'lobbyPlayers', lobbyPlayers));
             mp.setView(mp.hostId, 'host-lobby');
             mp.playersForEach((clientId) => {
                 mp.setView(clientId, 'client-lobby');
@@ -67,27 +95,29 @@ export const CockroachRule: GameRuleInterface = {
 
         const stateData = gameState.get_data();
 
-        // Compute player name map for views (plain strings, not React elements)
+        // Player identities (plain strings, not React elements)
+        const players: { [id: string]: CPPlayer } = {};
         const playerNames: { [id: string]: string } = {};
-        mp.playersForEach((clientId: string) => {
-            playerNames[clientId] = (mp.getPlayerData(clientId, 'lobby_name') as string) || clientId;
+        stateData.playerIds.forEach((id: string, i: number) => {
+            players[id] = identity(mp, id, i);
+            playerNames[id] = players[id].name;
         });
-        playerNames[mp.hostId] = (mp.getData('lobby_name') as string) || mp.hostId;
 
-        // Calculate top card of the penalty pile (always visible to everyone)
+        // Top card of the penalty pile (always visible to everyone)
         const penaltyPile = stateData.penaltyPile;
         const penaltyTopCard = penaltyPile.length > 0 ? penaltyPile[penaltyPile.length - 1] : null;
 
-        // Compute player hand sizes map
         const handSizes = Object.fromEntries(
             stateData.playerIds.map(id => [id, stateData.hands[id]?.length || 0])
         );
 
+        const seq = stateData.seq || 0;
+
         const setViewProps = (clientId: string) => {
-            // Determine if player has access to the card currently in transit (original sender or target receiver)
+            // Only the sender of this hop, and the receiver after peeking, may see the card in transit
             const isSender = (clientId === stateData.lastSenderId);
-            const isReceiver = (clientId === stateData.receiverId);
-            const transitCard = (isSender || isReceiver) ? stateData.currentCard : null;
+            const hasPeeked = (clientId === stateData.receiverId && !!stateData.peeked);
+            const transitCard = (isSender || hasPeeked) ? stateData.currentCard : null;
 
             mp.setViewProps(clientId, 'gameStatus', stateData.status);
             mp.setViewProps(clientId, 'playerIds', stateData.playerIds);
@@ -107,15 +137,16 @@ export const CockroachRule: GameRuleInterface = {
             mp.setViewProps(clientId, 'variant2Player', stateData.variant2Player);
             mp.setViewProps(clientId, 'isHost', clientId === mp.hostId);
             mp.setViewProps(clientId, 'playerNames', playerNames);
+            mp.setViewProps(clientId, 'players', players);
+            mp.setViewProps(clientId, 'seq', seq);
+            mp.setViewProps(clientId, 'peeked', !!stateData.peeked);
         };
 
-        // Distribute props
         mp.playersForEach((clientId) => {
             setViewProps(clientId);
         });
         setViewProps(mp.hostId);
 
-        // Set the view routing
         mp.setView(mp.hostId, 'mainpage');
         mp.playersForEach((clientId) => {
             mp.setView(clientId, 'mainpage');
@@ -127,6 +158,7 @@ export const CockroachRule: GameRuleInterface = {
     methods: {
         'startGame': CockroachStartGame,
         'passCard': CockroachPassCard,
+        'peekCard': CockroachPeekCard,
         'decideCard': CockroachDecideCard,
         'resolveSpecial': CockroachResolveSpecial,
         'restartGame': CockroachRestartGame,

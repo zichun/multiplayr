@@ -1,5 +1,9 @@
 /**
  * jaipur.tsx - Main Jaipur game rule definition
+ *
+ * Composes the lobby + gameshell plugins and, on each host tick, rehydrates the
+ * engine and distributes view props. Secrets: each player only receives their own
+ * hand, and the size of the other herd only once the round has been scored.
  */
 
 import Lobby from '../lobby/lobby';
@@ -30,6 +34,23 @@ import {
 
 import { JaipurGameState, GameStatus } from './JaipurGameState';
 
+export interface JPPlayer {
+    name: string;
+    accent: string;
+}
+
+const FALLBACK_ACCENTS = ['#c2557a', '#2a7f9d'];
+
+function identity(mp: MPType, id: string, idx: number): JPPlayer {
+    const read = (key: string) => id === mp.hostId ? mp.getData(key) : mp.getPlayerData(id, key);
+    const name = read('lobby_name');
+    const accent = read('lobby_accent');
+    return {
+        name: name && String(name).trim() ? String(name) : `Player ${idx + 1}`,
+        accent: accent && String(accent).trim() ? String(accent) : FALLBACK_ACCENTS[idx % FALLBACK_ACCENTS.length]
+    };
+}
+
 export const JaipurRule: GameRuleInterface = {
     name: 'jaipur',
     hostAsPlayer: true,
@@ -45,6 +66,11 @@ export const JaipurRule: GameRuleInterface = {
         const started = mp.getData('lobby_started');
 
         const showLobby = () => {
+            const ids = [mp.hostId];
+            mp.playersForEach((clientId) => ids.push(clientId));
+            const lobbyPlayers = ids.map((id, i) => ({ id, ...identity(mp, id, i) }));
+            mp.setViewProps(mp.hostId, 'lobbyPlayers', lobbyPlayers);
+            mp.playersForEach((clientId) => mp.setViewProps(clientId, 'lobbyPlayers', lobbyPlayers));
             mp.setView(mp.hostId, 'host-lobby');
             mp.playersForEach((clientId) => {
                 mp.setView(clientId, 'client-lobby');
@@ -69,12 +95,16 @@ export const JaipurRule: GameRuleInterface = {
 
         const stateData = gameState.get_data();
 
-        // Compute player name map for views (plain strings, not React elements)
+        // Player identities (plain strings, not React elements)
+        const players: { [id: string]: JPPlayer } = {};
         const playerNames: { [id: string]: string } = {};
-        mp.playersForEach((clientId: string) => {
-            playerNames[clientId] = (mp.getPlayerData(clientId, 'lobby_name') as string) || clientId;
+        stateData.playerIds.forEach((id: string, i: number) => {
+            players[id] = identity(mp, id, i);
+            playerNames[id] = players[id].name;
         });
-        playerNames[mp.hostId] = (mp.getData('lobby_name') as string) || mp.hostId;
+
+        const seq = stateData.seq || 0;
+        const isRevealed = stateData.status === GameStatus.RoundEnd || stateData.status === GameStatus.GameOver;
 
         // Sync view props function
         const setViewProps = (clientId: string) => {
@@ -87,7 +117,6 @@ export const JaipurRule: GameRuleInterface = {
             mp.setViewProps(clientId, 'currentPlayerId', stateData.currentPlayerId);
             mp.setViewProps(clientId, 'market', stateData.market);
             mp.setViewProps(clientId, 'deckSize', stateData.deck.length);
-            mp.setViewProps(clientId, 'discardPile', stateData.discardPile);
             mp.setViewProps(clientId, 'goodsTokens', stateData.goodsTokens);
             mp.setViewProps(clientId, 'bonusTokensSizes', {
                 '3': stateData.bonusTokens['3'].length,
@@ -112,15 +141,15 @@ export const JaipurRule: GameRuleInterface = {
             mp.setViewProps(clientId, 'opponentHandSize', oppState.hand.length);
             
             // Opponent herd is hidden during play and revealed at round end / game over
-            const isRevealed = stateData.status === GameStatus.RoundEnd || stateData.status === GameStatus.GameOver;
             mp.setViewProps(clientId, 'opponentHerdSize', isRevealed ? oppState.herd.length : null);
-            mp.setViewProps(clientId, 'opponentTokensCount', oppState.tokens.length);
             mp.setViewProps(clientId, 'opponentTokens', oppState.tokens);
             mp.setViewProps(clientId, 'opponentSeals', oppState.seals);
             mp.setViewProps(clientId, 'opponentRupeesThisRound', oppState.rupeesThisRound);
 
             mp.setViewProps(clientId, 'isHost', clientId === mp.hostId);
             mp.setViewProps(clientId, 'playerNames', playerNames);
+            mp.setViewProps(clientId, 'players', players);
+            mp.setViewProps(clientId, 'seq', seq);
         };
 
         // Distribute props
@@ -128,32 +157,6 @@ export const JaipurRule: GameRuleInterface = {
             setViewProps(clientId);
         });
         setViewProps(mp.hostId);
-
-        // Push toast notification if moves happened
-        const lastMove = stateData.lastMove;
-        if (lastMove) {
-            const idx = stateData.playerIds.indexOf(lastMove.playerId);
-            const accents = stateData.playerIds.map(pid => {
-                if (pid === mp.hostId) {
-                    return (mp.getData('lobby_accent') as string) || '#F4C430';
-                } else {
-                    return (mp.getPlayerData(pid, 'lobby_accent') as string) || '#C25A3F';
-                }
-            });
-            const playerAccent = accents[idx] || '#2c3e50';
-            const text = `${playerNames[lastMove.playerId]} ${lastMove.desc}`;
-            
-            const notify = (clientId: string) => {
-                mp.setViewProps(clientId, 'toastNotification', {
-                    id: lastMove.moveId,
-                    message: text,
-                    bgColor: playerAccent,
-                    duration: 4000
-                });
-            };
-            mp.playersForEach(notify);
-            notify(mp.hostId);
-        }
 
         // Set the view routing
         mp.setView(mp.hostId, 'mainpage');

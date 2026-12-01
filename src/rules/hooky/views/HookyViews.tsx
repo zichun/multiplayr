@@ -15,7 +15,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { ViewPropsInterface } from '../../../common/interfaces';
 
 import {
-    LETTERS, STUDENTS, SETUPS, ROBOT_INTROS_DEFAULT, ROBOT_INTROS_MAX, MIN_PLAYERS, MAX_PLAYERS, HOOKY_COUNT, WORD_LEN, EARLY_POINTS, FINAL_POINTS,
+    LETTERS, STUDENTS, SETUPS, ROBOT_INTROS_DEFAULT, ROBOT_INTROS_MAX, STRICT_WORDS_DEFAULT, MIN_PLAYERS, MAX_PLAYERS, HOOKY_COUNT, WORD_LEN, EARLY_POINTS, FINAL_POINTS,
     normaliseWord, isListed, anagramKey, countIn, hookyPointsFor
 } from '../HookyData';
 import { Phase, Peek, HookyResult } from '../HookyGameState';
@@ -77,7 +77,8 @@ export const RulesView: React.FC = () => (
             <p>On your turn, pick another player and a 5-letter word. Everyone learns how many letters of the word are
                 in that player&rsquo;s hand. <b>Every occurrence counts</b>: if they hold N and E, NEVER scores 3.</p>
             <p className="hk-muted">You can&rsquo;t ask a player the same letters twice (anagrams count as the same).
-                Words not in the word list can still be used, but they&rsquo;re flagged for the table to judge.</p>
+                With <b>strict words</b> on (the default), only words in the word list are allowed. With it off, other words
+                can be used after a confirm, but they&rsquo;re flagged for the table to judge.</p>
         </section>
         <section>
             <h3>Show &amp; tell</h3>
@@ -112,6 +113,23 @@ export const RulesView: React.FC = () => (
 // ---------------------------------------------------------------------------
 // Lobby
 // ---------------------------------------------------------------------------
+
+/** Strict words: only words in the bundled list. Host picks; clients see it. */
+const StrictWordsOption: React.FC<{ mp: any; host: boolean; value: boolean }> = ({ mp, host, value }) => (
+    <div className="hk-lobby-opt">
+        <span className="lbl"><FontAwesomeIcon icon={'book' as any} /> Strict words</span>
+        {host
+            ? <div className="hk-seg">
+                <button className={value ? 'on' : ''} onClick={() => mp.setOption('strictWords', true)}
+                    title={STRICT_WORDS_DEFAULT ? 'Recommended' : undefined}>On{STRICT_WORDS_DEFAULT ? ' ★' : ''}</button>
+                <button className={!value ? 'on' : ''} onClick={() => mp.setOption('strictWords', false)}>Off</button>
+            </div>
+            : <b>{value ? 'On' : 'Off'}</b>}
+        <span className="hk-muted small">{value
+            ? 'Only words in the word list are allowed.'
+            : 'Words outside the list can be used after a confirm; they’re flagged for the table to judge.'}</span>
+    </div>
+);
 
 /** 2-player option: how many times the robot introduces its class. Host picks; clients see it. */
 const RobotIntrosOption: React.FC<{ mp: any; host: boolean; value: number }> = ({ mp, host, value }) => {
@@ -159,6 +177,7 @@ const LobbyBody: React.FC<{ mp: any; lobby?: HKLobbyInfo; host: boolean }> = ({ 
             {ok && s
                 ? <p className="hk-muted center">{n} players: {s.hand} cards each{s.robot ? `, ${s.robot} in the Robo-teacher's classroom` : ''}, {s.playground} on the Playground, {s.rounds} rounds.</p>
                 : <p className="hk-warn">{n} player{n > 1 ? 's' : ''} here. Hooky needs {MIN_PLAYERS} to {MAX_PLAYERS}.{host ? ' Starting now will do nothing.' : ''}</p>}
+            {lobby && <StrictWordsOption mp={mp} host={host} value={lobby.strictWords} />}
             {ok && s && s.robot && lobby && <RobotIntrosOption mp={mp} host={host} value={lobby.robotIntros} />}
             {!host && <div className="hk-waiting"><Face letter="Z" size={44} sleepy /> Waiting for the host to ring the bell…</div>}
         </div>
@@ -482,7 +501,17 @@ function saveOrient(o: GridOrient) {
     try { localStorage.setItem(ORIENT_KEY, o); } catch (e) { /* storage blocked */ }
 }
 
+/** Hiding your own students (anti screen-peeking) is a per-browser preference too. */
+const HAND_HIDDEN_KEY = 'hooky_hand_hidden';
+function loadHandHidden(): boolean {
+    try { return localStorage.getItem(HAND_HIDDEN_KEY) === '1'; } catch (e) { return false; }
+}
+function saveHandHidden(v: boolean) {
+    try { localStorage.setItem(HAND_HIDDEN_KEY, v ? '1' : '0'); } catch (e) { /* storage blocked */ }
+}
+
 interface MainState {
+    handHidden: boolean;
     notes: Notes;
     notesGame: number | null;
     notesTab: 'sheet' | 'log';
@@ -511,7 +540,7 @@ interface MainState {
 
 export class HKMainPage extends React.Component<HKViewProps, MainState> {
     public state: MainState = {
-        notes: {}, notesGame: null, notesTab: 'sheet', focus: null, compact: false, orient: loadOrient(), filter: 'all',
+        handHidden: loadHandHidden(), notes: {}, notesGame: null, notesTab: 'sheet', focus: null, compact: false, orient: loadOrient(), filter: 'all',
         target: null, word: '', confirm: null, showTell: false, tellCard: null, tellTarget: null, peekShow: null,
         guessPick: [], guessRound: null, finalOpp: null, finalPicks: null, plane: null,
         tellDeadline: null, tellTurn: null, now: Date.now(), viewReq: null
@@ -691,6 +720,7 @@ export class HKMainPage extends React.Component<HKViewProps, MainState> {
         const w = this.state.word;
         const st = this.wordStatus();
         if (st.kind === 'bad' || w.length !== WORD_LEN) { sfx.buzz(); return; }
+        if (!isListed(w) && hk.setup.strictWords) { sfx.buzz(); return; }
         if (!force && !isListed(w)) { this.setState({ confirm: { word: w, kind: hk.phase === Phase.Clue ? 'clue' : 'ask' } }); return; }
         if (hk.phase === Phase.Clue) this.mp().giveClue(w, force);
         else if (this.state.target) this.mp().ask(this.state.target, w, force);
@@ -707,12 +737,17 @@ export class HKMainPage extends React.Component<HKViewProps, MainState> {
             if (n === 0) return { kind: 'bad', text: 'Use at least one of your own letters' };
             return isListed(w)
                 ? { kind: 'ok', text: <>Everyone will see <b>{n}</b></> }
-                : { kind: 'warn', text: <>Not in our word list. You hold <b>{n}</b>.</> };
+                : hk.setup.strictWords
+                    ? { kind: 'bad', text: 'Not in our word list' }
+                    : { kind: 'warn', text: <>Not in our word list. You hold <b>{n}</b>.</> };
         }
         const t = this.state.target;
         if (!t) return { kind: 'bad', text: 'Pick who to ask' };
         if ((my.usedKeys[t] || []).indexOf(anagramKey(w)) !== -1) return { kind: 'bad', text: `${nameOf(hk, t)} was already asked these letters` };
-        return isListed(w) ? { kind: 'ok', text: 'Good word!' } : { kind: 'warn', text: 'Not in our word list (you can still use it)' };
+        if (isListed(w)) return { kind: 'ok', text: 'Good word!' };
+        return hk.setup.strictWords
+            ? { kind: 'bad', text: 'Not in our word list' }
+            : { kind: 'warn', text: 'Not in our word list (you can still use it)' };
     }
 
     private doTell = () => {
@@ -773,7 +808,7 @@ export class HKMainPage extends React.Component<HKViewProps, MainState> {
                     your letters are in it.</p>
                 <WordEntry value={this.state.word} onChange={word => this.setState({ word })} onEnter={() => this.submitWord()}
                     status={this.wordStatus()} />
-                <div className="hk-hand-hint">Your letters: {my.hand.map(l => <Tile key={l} ch={l} size={24} />)}</div>
+                {!this.state.handHidden && <div className="hk-hand-hint">Your letters: {my.hand.map(l => <Tile key={l} ch={l} size={24} />)}</div>}
                 <button className="hk-btn big" disabled={this.wordStatus().kind === 'bad' || this.state.word.length < WORD_LEN}
                     onClick={() => this.submitWord()}>Say it!</button>
             </div>
@@ -902,6 +937,25 @@ export class HKMainPage extends React.Component<HKViewProps, MainState> {
         );
     }
 
+    /** Final bell: your locked-in Hooky guesses, latest first, as a reminder of who you think is skipping. */
+    private hookyReference() {
+        const { hk, my } = this.props;
+        const rounds = hk.setup.guessAfter.filter(r => my.myGuesses[r]).reverse();
+        if (!rounds.length) return null;
+        const [last, ...earlier] = rounds;
+        return (
+            <div className="hk-hookyref">
+                <span className="lbl"><BellGlyph size={18} /> Your Hooky guess <i>R{last}</i></span>
+                <span className="tiles">{my.myGuesses[last].map(l => <Tile key={l} ch={l} size={26} />)}</span>
+                {earlier.length > 0 && (
+                    <span className="earlier">{earlier.map(r => (
+                        <span key={r} className="g"><i>R{r}</i>{my.myGuesses[r].join(' ')}</span>
+                    ))}</span>
+                )}
+            </div>
+        );
+    }
+
     private renderFinal() {
         const { hk, my } = this.props;
         if (my.myFinal) {
@@ -935,6 +989,7 @@ export class HKMainPage extends React.Component<HKViewProps, MainState> {
             <div className="hk-panel hk-action">
                 <h3>Who sits where?</h3>
                 <p className="hk-muted">Name every student in each other classroom. 1 point each, +1 for a perfect classroom.</p>
+                {this.hookyReference()}
                 <div className="hk-opp-tabs">
                     {opps.map(p => {
                         const c = (picks[p.id] || []).length;
@@ -965,21 +1020,36 @@ export class HKMainPage extends React.Component<HKViewProps, MainState> {
         );
     }
 
+    private toggleHand = () => {
+        sfx.tap();
+        const handHidden = !this.state.handHidden;
+        saveHandHidden(handHidden);
+        this.setState({ handHidden });
+    };
+
     private renderHand() {
         const { hk, my } = this.props;
         if (!my.isPlayer) return null;
         const me = playerOf(hk, my.me);
         const revealed = me ? me.revealed : [];
+        const hide = this.state.handHidden;
         return (
-            <div className="hk-panel hk-myhand">
-                <div className="hk-section-title">Your students <span className="hk-muted">secret unless shown</span></div>
-                <div className="hk-cards-row">
+            <div className={['hk-panel', 'hk-myhand', hide ? 'hidden' : ''].join(' ')}>
+                <div className="hk-section-title">
+                    Your students <span className="hk-muted">{hide ? 'hidden from prying eyes' : 'secret unless shown'}</span>
+                    <button className="hk-eye" onClick={this.toggleHand} aria-pressed={hide}
+                        title={hide ? 'Show your students' : 'Hide your students'} aria-label={hide ? 'Show your students' : 'Hide your students'}>
+                        <FontAwesomeIcon icon={(hide ? 'eye-slash' : 'eye') as any} />
+                    </button>
+                </div>
+                <div className="hk-cards-row" onClick={hide ? this.toggleHand : undefined}>
                     {my.hand.map((l, i) => (
-                        <StudentCard key={l} letter={l} size="md" anim={fresh(my.me, `deal-${hk.gameId}-${l}`) ? 'deal' : null} delay={i * 90}
+                        <StudentCard key={l} letter={hide ? null : l} look={hide ? 'back' : 'face'} size="md"
+                            anim={fresh(my.me, `deal-${hk.gameId}-${l}`) ? 'deal' : null} delay={i * 90}
                             badge={revealed.indexOf(l) !== -1 ? <span className="hk-badge shown">shown</span> : undefined} />
                     ))}
                 </div>
-                {my.peeks.length > 0 && (
+                {!hide && my.peeks.length > 0 && (
                     <div className="hk-peeks">
                         <span className="hk-label">Your peeks</span>
                         {my.peeks.map(pk => (

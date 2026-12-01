@@ -15,11 +15,11 @@ import { GameRuleInterface, MPType } from '../../common/interfaces';
 import { HKHostLobby, HKClientLobby, HKMainPage } from './views/HookyViews';
 import {
     HKStartGame, HKRestartGame, HKBackToLobby, HKGiveClue, HKAsk, HKReveal, HKEndTurn, HKGuessHooky, HKSubmitFinal,
-    HKSetOption, rehydrate, collectPlayers, robotIntrosOf
+    HKSetOption, rehydrate, collectPlayers, robotIntrosOf, strictWordsOf
 } from './HookyMethods';
 import { Phase } from './HookyGameState';
 import { HKPublic, HKPrivate, HKPlayer, HKLobbyInfo } from './HookyTypes';
-import { ROBOT_ID, ROBOT_NAME, ROBOT_INTROS_DEFAULT } from './HookyData';
+import { ROBOT_ID, ROBOT_NAME, ROBOT_INTROS_DEFAULT, STRICT_WORDS_DEFAULT } from './HookyData';
 
 function identity(mp: MPType, id: string, idx: number) {
     const read = (key: string) => id === mp.hostId ? mp.getData(key) : mp.getPlayerData(id, key);
@@ -43,13 +43,14 @@ export const HookyRule: GameRuleInterface = {
     },
     globalData: {
         gameState: null,
-        hk_robot_intros: ROBOT_INTROS_DEFAULT
+        hk_robot_intros: ROBOT_INTROS_DEFAULT,
+        hk_strict_words: STRICT_WORDS_DEFAULT
     },
     playerData: {},
 
     onDataChange: (mp: MPType) => {
         const showLobby = () => {
-            const info: HKLobbyInfo = { players: collectPlayers(mp).map((id, i) => identity(mp, id, i)), robotIntros: robotIntrosOf(mp) };
+            const info: HKLobbyInfo = { players: collectPlayers(mp).map((id, i) => identity(mp, id, i)), robotIntros: robotIntrosOf(mp), strictWords: strictWordsOf(mp) };
             mp.setViewProps(mp.hostId, 'hkLobby', info);
             mp.playersForEach((clientId) => mp.setViewProps(clientId, 'hkLobby', info));
             mp.setView(mp.hostId, 'host-lobby');

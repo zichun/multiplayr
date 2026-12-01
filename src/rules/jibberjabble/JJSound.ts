@@ -178,6 +178,16 @@ export const sfx = {
         tone(784, 0.16, { type: 'square', gain: 0.08, delay: 0.06, lowpass: 2400 });
     },
     /** One scramble tick while a word unjumbles. */
+    /** Clue timer, last seconds: a woodblock tick-tock (higher on even seconds). */
+    clock(sec: number) {
+        tone(sec % 2 ? 880 : 1175, 0.06, { type: 'triangle', gain: 0.22 });
+        noise(0.03, { band: 2400, gain: 0.08 });
+    },
+    /** Clue timer ran out: a cartoon alarm-clock brrring. */
+    timeUp() {
+        for (let i = 0; i < 6; i++) tone(i % 2 ? 1568 : 1319, 0.07, { type: 'square', gain: 0.07, delay: i * 0.075, lowpass: 3200 });
+        tone(196, 0.45, { type: 'sawtooth', gain: 0.1, delay: 0.48, lowpass: 700, slideTo: 98 });
+    },
     tick(i = 0) { tone(1800 + (i % 5) * 120, 0.025, { type: 'square', gain: 0.035 }); },
     /** Drumroll while the Guesser ponders. */
     drumroll() {

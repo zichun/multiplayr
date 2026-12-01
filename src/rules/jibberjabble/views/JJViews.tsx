@@ -15,14 +15,14 @@ import { ViewPropsInterface } from '../../../common/interfaces';
 import {
     MIN_PLAYERS, MAX_PLAYERS, MIN_ROUNDS, MAX_ROUNDS, MAX_CLUE_LEN, HINT_BY_ID, HINT_CARDS, CHALLENGES,
     RANKS, NONSENSE, EMOTES, EmoteId, isEmote, tierOf, normalise, TEAMS, MIN_TEAM_SIZE, MIN_TEAM_PLAYERS,
-    Tier, TIER_LABEL, TIER_POINTS, CARD_COUNT
+    Tier, TIER_LABEL, TIER_POINTS, CARD_COUNT, TIMER_WORD_SECS, TIMER_RIVAL_SECS, DEFAULT_TIMER_WORD, DEFAULT_TIMER_RIVAL
 } from '../JJData';
 import { Phase, Clue, Signal, SignalKind } from '../JJGameState';
 import { JJViewProps, JJPublic, JJPrivate, JJPlayer, JJLobbyInfo, JJRival } from '../JJTypes';
 import { sfx } from '../JJSound';
 import {
     LetterBlock, BlockWord, ScrambleWord, Blabbit, Avatar, TierPill, HintGlyph, StopSign, Confetti,
-    Backdrop, MuteToggle, EmoteFace, colourFor, tiltFor, blockSizeFor, seenMap
+    Backdrop, MuteToggle, EmoteFace, ClueTimer, colourFor, tiltFor, blockSizeFor, seenMap
 } from './JJBits';
 
 // ---------------------------------------------------------------------------
@@ -127,7 +127,12 @@ export const RulesView: React.FC = () => (
             <h3>Team mode (6+ players)</h3>
             <p>Split into <b>Team Jibber</b> and <b>Team Jabber</b> (at least 3 each). Both teams get the same card: one team picks the <b>difficulty</b> (this alternates every round), then the other team picks <b>which word</b> in that band. Both teams then spell that same word at the same time, each with its own Guesser.</p>
             <p>You can&rsquo;t see the other team&rsquo;s clues while you play — only how far along they are. Once your Guesser has guessed, you <b>spectate</b> them live. Only the rival team can say &ldquo;We&rsquo;ll allow it!&rdquo; for your near-miss. Jibber!/Jabble? stay inside your team; faces are seen by everyone. Hint cards are off in team mode.</p>
+            <p><b>Clue timer (optional):</b> the host can give each word a flat clue-giving time, or start a countdown on the slower team once the other team has finished its clues.</p>
             <p><b>Scoring:</b> a word is worth its difficulty — Easy <b>1</b>, Medium <b>2</b>, Hard <b>3</b>. If both teams guess it, the team that locked in its guess <b>first</b> earns a bonus <b>+½</b>.</p>
+        </section>
+        <section>
+            <h3>Clue timer (optional)</h3>
+            <p>The host can put the <b>clue-giving</b> on the clock. When time runs out, the clue being spelled keeps the letters it has, and the Guesser takes over. Guessing is never timed, so take as long as you like.</p>
         </section>
         <section>
             <h3>Hint cards (optional)</h3>
@@ -167,9 +172,14 @@ export class JJHostLobby extends React.Component<ViewPropsInterface, {}> {
         const clues = Number(mp.getData('jj_clues')) === 2 ? 2 : 3;
         const hints = mp.getData('jj_hints') !== false;
         const mixed = mp.getData('jj_cards') === 'mixed';
+        const timerRaw = mp.getData('jj_timer');
+        const timerWord = Number(mp.getData('jj_timer_word')) || DEFAULT_TIMER_WORD;
+        const timerRival = Number(mp.getData('jj_timer_rival')) || DEFAULT_TIMER_RIVAL;
         const lobby: JJLobbyInfo | undefined = (this.props as any).jjLobby;
         const teamsAllowed = playerCount >= MIN_TEAM_PLAYERS;
         const teamMode = mp.getData('jj_mode') === 'teams' && teamsAllowed;
+        // 'After rivals finish' needs two teams; in co-op it plays as per word.
+        const timerMode: 'off' | 'word' | 'rival' = timerRaw === 'rival' ? (teamMode ? 'rival' : 'word') : timerRaw === 'word' ? 'word' : 'off';
         const teamsOk = !teamMode || !lobby || lobby.teams.every(t => t.length >= MIN_TEAM_SIZE);
         const ok = playerCount >= MIN_PLAYERS && playerCount <= MAX_PLAYERS && teamsOk;
         const links: any = {
@@ -205,6 +215,30 @@ export class JJHostLobby extends React.Component<ViewPropsInterface, {}> {
                                     <button className={clues === 2 ? 'on' : ''} onClick={() => this.set('clues', 2)}>2 · Buzzer Beater</button>
                                 </div>
                             </div>
+                            <div className="jj-opt">
+                                <span className="jj-opt-label">Clue timer</span>
+                                <div className="jj-seg">
+                                    <button className={timerMode === 'off' ? 'on' : ''} onClick={() => this.set('timer', 'off')}>Off</button>
+                                    <button className={timerMode === 'word' ? 'on' : ''} title="A flat clue-giving time for every word"
+                                        onClick={() => this.set('timer', 'word')}>Per word</button>
+                                    {teamMode && (
+                                        <button className={timerMode === 'rival' ? 'on' : ''} title="The clock starts once the other team has finished its clues"
+                                            onClick={() => this.set('timer', 'rival')}>After rivals finish</button>
+                                    )}
+                                </div>
+                            </div>
+                            {timerMode !== 'off' && (
+                                <div className="jj-opt">
+                                    <span className="jj-opt-label">{timerMode === 'word' ? 'Seconds per word' : 'Seconds after rivals'}</span>
+                                    <div className="jj-seg">
+                                        {(timerMode === 'word' ? TIMER_WORD_SECS : TIMER_RIVAL_SECS).map(s => (
+                                            <button key={s} className={(timerMode === 'word' ? timerWord : timerRival) === s ? 'on' : ''}
+                                                onClick={() => this.set(timerMode === 'word' ? 'timerWord' : 'timerRival', s)}>{s}s</button>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                            {timerMode !== 'off' && <p className="jj-muted jj-opt-note">Only clue-giving is timed. Guessers think as long as they like.</p>}
                             <div className="jj-opt">
                                 <span className="jj-opt-label">Word cards</span>
                                 <div className="jj-seg">
@@ -817,6 +851,7 @@ export class JJMainPage extends React.Component<JJViewProps, MainState> {
             else if (fresh.length) sfx.plonk(fresh[fresh.length - 1].ch);
             if (b.rival.status === Phase.Guess && a.rival.status !== Phase.Guess) this.later(() => sfx.drumroll(), 400);
         }
+        if (b.timedOut && !a.timedOut) sfx.timeUp();
         if (b.overruled && !a.overruled) sfx.fanfare();
         if (b.lastEvent && b.lastEvent.id !== a.lastEvent?.id && b.lastEvent.kind !== 'overrule') sfx.sparkle();
         if (b.spellerId === me && a.spellerId !== me && b.phase === Phase.Spell) this.later(() => sfx.turn(), 420);
@@ -990,6 +1025,11 @@ export class JJMainPage extends React.Component<JJViewProps, MainState> {
                             <span className="eye">👀</span> Spectating <b>{jj.teams[r.team].name}</b>
                             <span className="jj-muted">{r.status === Phase.Guess ? 'guessing…' : `clue ${Math.max(1, r.clueCount)} of ${r.cluesTarget}`}</span>
                         </div>
+                        {r.deadline != null && (
+                            <ClueTimer deadline={r.deadline} serverNow={jj.serverNow} total={jj.timerSecs} small
+                                label={jj.timerMode === 'rival' ? 'the clock is on them!' : 'left for their clues'} />
+                        )}
+                        {r.status === Phase.Guess && r.timedOut && <div className="jj-timer-note">&#x23F0; Their time ran out.</div>}
                         {rj && <ClueBoard jj={rj} me={my.me} compact keyPrefix="rival-" />}
                         {r.status === Phase.Guess && (
                             <div className="jj-waitline">
@@ -1071,6 +1111,24 @@ export class JJMainPage extends React.Component<JJViewProps, MainState> {
                 <Scorebook jj={jj} />
             </div>
         );
+    }
+
+    /** The clue-giving countdown, or a note on when it will start. */
+    private renderClueTimer() {
+        const { jj } = this.props;
+        if (jj.timerMode === 'off') return null;
+        if (jj.spellDeadline != null) {
+            const hurry = jj.timerMode === 'rival';
+            const rivals = jj.rival && jj.teams ? jj.teams[jj.rival.team].short : 'They';
+            return (
+                <ClueTimer deadline={jj.spellDeadline} serverNow={jj.serverNow} total={jj.timerSecs} sound
+                    label={hurry ? <>{rivals} are done &mdash; hurry!</> : 'to give clues'} />
+            );
+        }
+        if (jj.timerMode === 'rival' && jj.rival && jj.teams) {
+            return <div className="jj-timer-note">&#x23F1; A {jj.timerSecs}s clock starts when {jj.teams[jj.rival.team].name} finish their clues.</div>;
+        }
+        return null;
     }
 
     private renderSpellControls() {
@@ -1285,6 +1343,7 @@ export class JJMainPage extends React.Component<JJViewProps, MainState> {
                 stage = (
                     <div className="jj-stage">
                         <WordPanel jj={jj} my={my} />
+                        {this.renderClueTimer()}
                         <ClueBoard jj={jj} me={my.me} />
                         {this.renderSpellControls()}
                     </div>
@@ -1294,6 +1353,7 @@ export class JJMainPage extends React.Component<JJViewProps, MainState> {
                 stage = (
                     <div className="jj-stage">
                         <WordPanel jj={jj} my={my} />
+                        {jj.timedOut && <div className="jj-timesup">&#x23F0; Time&rsquo;s up! <span>No rush on the guess.</span></div>}
                         <ClueBoard jj={jj} me={my.me} />
                         {this.renderGuess()}
                         {!my.isGuesser && this.renderEmotes()}

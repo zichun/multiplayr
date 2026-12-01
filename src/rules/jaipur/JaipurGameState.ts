@@ -34,9 +34,17 @@ export interface PlayerState {
 
 export interface MoveRecord {
     playerId: string;
-    type: string;
+    type: 'take_single' | 'take_camels' | 'exchange' | 'sell';
     desc: string;
     moveId: string;
+    /** Goods (or camels) that left the market. */
+    taken?: CardType[];
+    /** Cards handed back to the market in an exchange. */
+    returned?: CardType[];
+    /** Cards sold (all one type). */
+    sold?: CardType[];
+    /** Tokens earned by a sale, bonus last. */
+    tokens?: Token[];
 }
 
 export interface RoundScore {
@@ -69,10 +77,25 @@ export interface GameStateData {
     lastMove: MoveRecord | null;
     roundResults: RoundResult[];
     players: { [playerId: string]: PlayerState };
+    /** Monotonic event counter (moves, deals, round ends) for UI keys, animations and sounds. */
+    seq?: number;
+}
+
+export const HAND_LIMIT = 7;
+export const EMPTY_STACKS_TO_END = 3;
+export const CAMEL_TOKEN_VALUE = 5;
+export const SEALS_TO_WIN = 2;
+
+export type Good = Exclude<CardType, 'camels'>;
+export const GOODS: Good[] = ['diamonds', 'gold', 'silver', 'cloth', 'spice', 'leather'];
+
+/** Expensive goods can only be sold two or more at a time. */
+export function isExpensive(type: CardType): boolean {
+    return type === 'diamonds' || type === 'gold' || type === 'silver';
 }
 
 // Cards composition
-const CARD_COUNTS: { [key in CardType]: number } = {
+export const CARD_COUNTS: { [key in CardType]: number } = {
     diamonds: 6,
     gold: 6,
     silver: 6,
@@ -83,13 +106,20 @@ const CARD_COUNTS: { [key in CardType]: number } = {
 };
 
 // Tokens distribution
-const GOODS_TOKENS_VALUES: { [key in Exclude<CardType, 'camels'>]: number[] } = {
-    diamonds: [7, 7, 5, 5, 5, 5],
-    gold: [6, 6, 5, 5, 5, 5],
-    silver: [5, 5, 5, 5, 5, 5],
-    cloth: [5, 3, 3, 2, 2, 1, 1, 1],
-    spice: [5, 3, 3, 2, 2, 1, 1, 1],
-    leather: [4, 3, 2, 1, 1, 1, 1, 1, 1, 1]
+export const GOODS_TOKENS_VALUES: { [key in Good]: number[] } = {
+    diamonds: [7, 7, 5, 5, 5],
+    gold: [6, 6, 5, 5, 5],
+    silver: [5, 5, 5, 5, 5],
+    cloth: [5, 3, 3, 2, 2, 1, 1],
+    spice: [5, 3, 3, 2, 2, 1, 1],
+    leather: [4, 3, 2, 1, 1, 1, 1, 1, 1]
+};
+
+// Bonus tokens by number of cards sold (shuffled each round)
+export const BONUS_TOKENS_VALUES: { [key in '3' | '4' | '5']: number[] } = {
+    '3': [1, 1, 2, 2, 2, 3, 3],
+    '4': [4, 4, 5, 5, 6, 6],
+    '5': [8, 8, 9, 10, 10]
 };
 
 export class JaipurGameState {
@@ -115,7 +145,8 @@ export class JaipurGameState {
             roundNumber: 1,
             lastMove: null,
             roundResults: [],
-            players: {}
+            players: {},
+            seq: 0
         };
 
         for (const pid of playerIds) {
@@ -203,7 +234,23 @@ export class JaipurGameState {
         };
     }
 
+    private bump(): void {
+        this.data.seq = (this.data.seq || 0) + 1;
+    }
+
+    /** Start over from round 1, forgetting all seals and round results. */
+    public new_game(firstPlayer?: string): void {
+        this.data.roundNumber = 1;
+        this.data.roundResults = [];
+        for (const pid of this.playerIds) {
+            this.data.players[pid].seals = 0;
+        }
+        this.start_game(firstPlayer);
+    }
+
+    /** Deal a round (seals and round number are kept). */
     public start_game(firstPlayer?: string): void {
+        this.bump();
         this.data.status = GameStatus.Active;
         this.data.winnerId = null;
         this.data.camelTokenClaimedBy = null;
@@ -270,9 +317,9 @@ export class JaipurGameState {
 
         // Shuffle bonus tokens
         this.data.bonusTokens = {
-            '3': this.generate_bonus_tokens(3, 1, 3),
-            '4': this.generate_bonus_tokens(4, 4, 6),
-            '5': this.generate_bonus_tokens(5, 8, 10)
+            '3': this.shuffled_bonus_tokens('3'),
+            '4': this.shuffled_bonus_tokens('4'),
+            '5': this.shuffled_bonus_tokens('5')
         };
 
         // Determine starting player
@@ -301,25 +348,16 @@ export class JaipurGameState {
 
         const pState = this.data.players[playerId];
         // Validate hand limit check: can only hold up to 7 cards at end of turn
-        if (pState.hand.length + 1 > 7) {
+        if (pState.hand.length + 1 > HAND_LIMIT) {
             throw new Error('Cannot take card: would exceed hand limit of 7 cards.');
         }
 
         // Take from market to hand
-        this.data.market.splice(marketCardIdx, 1);
         pState.hand.push(card);
-
-        // Refill market from deck
-        let refillErrorOccurred = false;
-        if (this.data.deck.length > 0) {
-            const nextCard = this.data.deck.shift()!;
-            this.data.market.push(nextCard);
-        } else {
-            refillErrorOccurred = true;
-        }
+        const refillErrorOccurred = !this.refill_market([card.id]);
 
         // Log move
-        this.log_move(playerId, 'take_single', `took a ${card.type} from the market.`);
+        this.log_move(playerId, 'take_single', `took a ${card.type} from the market.`, { taken: [card.type] });
 
         // End of round triggers
         if (refillErrorOccurred) {
@@ -342,26 +380,15 @@ export class JaipurGameState {
 
         const pState = this.data.players[playerId];
 
-        // Remove camels from market and put in player herd
-        this.data.market = this.data.market.filter(c => c.type !== 'camels');
+        // Move the camels to the player's herd and refill their places
         for (const camel of camelCards) {
             pState.herd.push(camel);
         }
-
-        // Refill market from deck
-        let refillErrorOccurred = false;
-        const camelsCount = camelCards.length;
-        for (let i = 0; i < camelsCount; i++) {
-            if (this.data.deck.length > 0) {
-                const nextCard = this.data.deck.shift()!;
-                this.data.market.push(nextCard);
-            } else {
-                refillErrorOccurred = true;
-            }
-        }
+        const refillErrorOccurred = !this.refill_market(camelCards.map(c => c.id));
 
         // Log move
-        this.log_move(playerId, 'take_camels', `took ${camelsCount} camel(s) from the market.`);
+        this.log_move(playerId, 'take_camels', `took ${camelCards.length} camel(s) from the market.`,
+            { taken: camelCards.map(c => c.type) });
 
         // End of round triggers
         if (refillErrorOccurred) {
@@ -389,6 +416,10 @@ export class JaipurGameState {
 
         if (takeIds.length !== returnCards.length) {
             throw new Error('Must return the exact same number of cards as you take.');
+        }
+
+        if (new Set(takeIds).size !== takeIds.length) {
+            throw new Error('Cannot take the same market card twice.');
         }
 
         // Validate that all takeIds exist in market and are NOT camels
@@ -444,7 +475,7 @@ export class JaipurGameState {
         // Validate final hand limit constraint (hand size <= 7)
         // Hand size will change by: + takenCards.length - number of hand cards returned
         const netHandChange = takenCards.length - handIndicesToRemove.length;
-        if (pState.hand.length + netHandChange > 7) {
+        if (pState.hand.length + netHandChange > HAND_LIMIT) {
             throw new Error('Cannot exchange: final hand would exceed limit of 7 cards.');
         }
 
@@ -460,21 +491,12 @@ export class JaipurGameState {
             pState.herd.splice(idx, 1);
         }
 
-        // 2. Remove taken cards from market
-        for (const takenCard of takenCards) {
+        // 2. Swap each taken card for a returned one, in the same market place
+        takenCards.forEach((takenCard, i) => {
             const idx = this.data.market.findIndex(c => c.id === takenCard.id);
-            this.data.market.splice(idx, 1);
-        }
-
-        // 3. Add taken cards to player's hand
-        for (const takenCard of takenCards) {
+            this.data.market[idx] = returnedCards[i];
             pState.hand.push(takenCard);
-        }
-
-        // 4. Add returned cards back to market
-        for (const returnedCard of returnedCards) {
-            this.data.market.push(returnedCard);
-        }
+        });
 
         // Log move
         const takenTypesStr = takenCards.map(c => c.type).join(', ');
@@ -482,7 +504,8 @@ export class JaipurGameState {
         this.log_move(
             playerId,
             'exchange',
-            `exchanged [${returnedTypesStr}] for [${takenTypesStr}].`
+            `exchanged [${returnedTypesStr}] for [${takenTypesStr}].`,
+            { taken: takenCards.map(c => c.type), returned: returnedCards.map(c => c.type) }
         );
 
         this.pass_turn();
@@ -523,8 +546,7 @@ export class JaipurGameState {
 
         // Restrictions:
         // Expensive goods (diamonds, gold, silver) require a minimum of 2 cards.
-        const isExpensive = sellCardType === 'diamonds' || sellCardType === 'gold' || sellCardType === 'silver';
-        if (isExpensive && cardsToSell.length < 2) {
+        if (isExpensive(sellCardType) && cardsToSell.length < 2) {
             throw new Error(`Selling expensive goods (${sellCardType}) requires selling at least 2 cards.`);
         }
 
@@ -585,13 +607,14 @@ export class JaipurGameState {
         this.log_move(
             playerId,
             'sell',
-            `sold ${cardsToSell.length} ${sellCardType} for ${tokensAwarded.reduce((sum, t) => sum + t.value, 0)} rupees${bonusLog}.`
+            `sold ${cardsToSell.length} ${sellCardType} for ${tokensAwarded.reduce((sum, t) => sum + t.value, 0)} rupees${bonusLog}.`,
+            { sold: cardsToSell.map(c => c.type), tokens: tokensAwarded.map(t => ({ ...t })) }
         );
 
         // Check if 3 stacks are depleted
         const depletedStacks = Object.entries(this.data.goodsTokens).filter(([_, list]) => list.length === 0).length;
 
-        if (depletedStacks >= 3) {
+        if (depletedStacks >= EMPTY_STACKS_TO_END) {
             this.resolve_round_end();
         } else {
             this.pass_turn();
@@ -619,8 +642,8 @@ export class JaipurGameState {
 
         if (camelTokenWinner) {
             this.data.camelTokenClaimedBy = camelTokenWinner;
-            this.data.players[camelTokenWinner].tokens.push({ type: 'camel', value: 5 });
-            this.data.players[camelTokenWinner].rupeesThisRound += 5;
+            this.data.players[camelTokenWinner].tokens.push({ type: 'camel', value: CAMEL_TOKEN_VALUE });
+            this.data.players[camelTokenWinner].rupeesThisRound += CAMEL_TOKEN_VALUE;
         }
 
         // Calculate scores and details for both players
@@ -687,10 +710,10 @@ export class JaipurGameState {
         const p1Seals = this.data.players[p1].seals;
         const p2Seals = this.data.players[p2].seals;
 
-        if (p1Seals >= 2) {
+        if (p1Seals >= SEALS_TO_WIN) {
             this.data.status = GameStatus.GameOver;
             this.data.winnerId = p1;
-        } else if (p2Seals >= 2) {
+        } else if (p2Seals >= SEALS_TO_WIN) {
             this.data.status = GameStatus.GameOver;
             this.data.winnerId = p2;
         } else if (this.data.roundNumber >= 3) {
@@ -758,9 +781,34 @@ export class JaipurGameState {
         this.data.currentPlayerId = this.playerIds[(idx + 1) % this.playerIds.length];
     }
 
-    private log_move(playerId: string, type: string, desc: string): void {
+    /**
+     * Replace the given market cards with fresh ones from the deck, each in the place it vacates,
+     * so the rest of the market never shifts. Places the deck cannot fill are closed up.
+     * Returns false if the deck ran out, which ends the round.
+     */
+    private refill_market(vacatedIds: number[]): boolean {
+        let filledAll = true;
+        for (const id of vacatedIds) {
+            const idx = this.data.market.findIndex(c => c.id === id);
+            if (this.data.deck.length > 0) {
+                this.data.market[idx] = this.data.deck.shift()!;
+            } else {
+                this.data.market.splice(idx, 1);
+                filledAll = false;
+            }
+        }
+        return filledAll;
+    }
+
+    private log_move(
+        playerId: string,
+        type: MoveRecord['type'],
+        desc: string,
+        details: Pick<MoveRecord, 'taken' | 'returned' | 'sold' | 'tokens'> = {}
+    ): void {
         const moveId = Math.random().toString(36).substring(2, 9);
-        this.data.lastMove = { playerId, type, desc, moveId };
+        this.data.lastMove = { playerId, type, desc, moveId, ...details };
+        this.bump();
     }
 
     private generate_deck(): Card[] {
@@ -778,14 +826,8 @@ export class JaipurGameState {
         return deck;
     }
 
-    private generate_bonus_tokens(cardsSold: 3 | 4 | 5, min: number, max: number): number[] {
-        const count = 6;
-        const tokens: number[] = [];
-        for (let i = 0; i < count; i++) {
-            const val = Math.floor(Math.random() * (max - min + 1)) + min;
-            tokens.push(val);
-        }
-        // Shuffle the bonus pile
+    private shuffled_bonus_tokens(pile: '3' | '4' | '5'): number[] {
+        const tokens = [...BONUS_TOKENS_VALUES[pile]];
         this.shuffle_array(tokens);
         return tokens;
     }

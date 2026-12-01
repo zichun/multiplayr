@@ -48,6 +48,9 @@ Start player is random and fixed for the whole game; turn order clockwise.
 - **Words:** bundled ~12k 5-letter list. An unknown word triggers an "Unrecognised
   word, use anyway?" prompt for the asker only. It is then flagged in the log, and
   the table challenges it verbally.
+  - **Strict words** (host lobby option, added 2026-11-15, **on by default**): only listed words are allowed;
+    the engine rejects unlisted words even when forced. Off = the confirm-and-flag flow above. Stored as
+    `hk_strict_words`, copied into the game's `setup.strictWords` (missing in older saves = off).
 - **Initial clues:** the player types a word containing ≥1 of their own letters
   (enforced). The server computes the count and publishes it.
 - **Repeat rule:** reject a word whose sorted letters match any word already asked
