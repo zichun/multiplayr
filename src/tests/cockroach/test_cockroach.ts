@@ -116,6 +116,67 @@ describe('Cockroach Poker Royal Logic', () => {
             });
         });
 
+        describe('peeking', () => {
+            const trio = ['alice', 'bob', 'charlie'];
+            const passAlong = (players: string[], ...receivers: string[]) => {
+                const game = new GameState(players);
+                game.start_game(players[0]);
+                let from = players[0];
+                let cardId: any = game.get_data().hands[from][0].id;
+                for (const to of receivers) {
+                    game.pass_card(from, to, cardId, 'rat');
+                    from = to;
+                    cardId = null;
+                }
+                return game;
+            };
+
+            it('should block calling the card after peeking, even once the state is reloaded', () => {
+                const game = passAlong(trio, 'bob');
+                game.peek_card('bob');
+                game.peek_card('bob'); // peeking again is harmless
+
+                const reloaded = GameState.from_data(JSON.parse(JSON.stringify(game.get_data())), trio);
+                for (const g of [game, reloaded]) {
+                    assert.throws(() => g.decide_card('bob', true), /must pass it on/);
+                    assert.throws(() => g.decide_card('bob', false), /must pass it on/);
+                    assert.equal(g.get_data().status, GameStatus.CardPassed);
+                }
+            });
+
+            it('should clear the peek when the card is passed on or the game restarts', () => {
+                const game = passAlong(trio, 'bob');
+                game.peek_card('bob');
+                game.pass_card('bob', 'charlie', null as any, 'toad');
+                assert.equal(game.get_data().peeked, false);
+                game.decide_card('charlie', true);
+                assert.notEqual(game.get_data().status, GameStatus.CardPassed);
+
+                const restarted = passAlong(trio, 'bob');
+                restarted.peek_card('bob');
+                restarted.start_game('alice');
+                assert.equal(restarted.get_data().peeked, false);
+            });
+
+            it('should only let the current receiver peek', () => {
+                const game = passAlong(trio, 'bob');
+                assert.throws(() => game.peek_card('alice'), /not the current receiver/);
+                assert.throws(() => game.peek_card('charlie'), /not the current receiver/);
+
+                const fresh = new GameState(trio);
+                fresh.start_game('alice');
+                assert.throws(() => fresh.peek_card('alice'), /No card is currently passed/);
+            });
+
+            it('should block peeking when the card cannot be passed on', () => {
+                assert.throws(() => passAlong(['alice', 'bob'], 'bob').peek_card('bob'), /2-player mode/);
+
+                const last = passAlong(trio, 'bob', 'charlie');
+                assert.throws(() => last.peek_card('charlie'), /nobody left to pass to/);
+                last.decide_card('charlie', true); // still able to call it
+            });
+        });
+
         describe('challenge evaluations', () => {
             it('should correctly resolve animal card claims', () => {
                 const players = ['alice', 'bob'];

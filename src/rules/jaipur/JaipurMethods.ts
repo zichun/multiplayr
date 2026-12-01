@@ -97,7 +97,7 @@ export const JaipurRestartGame = (mp: MPType, clientId: string) => {
         throw new Error('Only the host can restart the game');
     }
     const gameState = getGameState(mp);
-    gameState.start_game();
+    gameState.new_game();
     syncGameStateToMP(mp, gameState);
 };
 

@@ -1,211 +1,24 @@
 /**
- * CockroachViews.tsx - React components for Cockroach Poker: Royal
+ * CockroachViews.tsx — Cockroach Poker: Royal screens: lobby, the table
+ * (status banner, pass composer, card-in-transit stage, result reveal,
+ * substitute panel, seats with tallies, your hand), game over and settings.
  */
 
 import * as React from 'react';
 import { ViewPropsInterface } from '../../../common/interfaces';
-import { GameStatus, Card, Claim, PassRecord, ResolutionDetails, SPECIES_LIST, Species } from '../CockroachGameState';
+import { GameStatus, Card, Claim, PassRecord, ResolutionDetails, SPECIES_LIST } from '../CockroachGameState';
+import { CLAIMS, KIND_LABELS, cardName, cardKind, tableauKind } from '../CockroachAssets';
+import {
+    CPPlayer, Icon, Coin, KindTag, CPCard, HandGroup, groupHand, HandStack, Avatar, Who,
+    tableauCounts, TallyChip, ClaimPicker, HonestyTag
+} from './CockroachBits';
+import { CockroachRulesView } from './CockroachRules';
+import sfx, { isMuted, setMuted } from '../CockroachSound';
 
-import PassSound from '../../ito/sounds/pass.mp3';
-import FailSound from '../../ito/sounds/fail.mp3';
-import CardSound from '../../coup/sounds/card.mp3';
+// ===========================================================================
+// props
+// ===========================================================================
 
-// Helper to map card species to Emojis (functional replacements of text)
-export const speciesEmoji = (species?: Species | 'royal' | 'joker' | 'blank'): string => {
-    switch (species) {
-        case 'bat': return '🦇';
-        case 'fly': return '🪰';
-        case 'cockroach': return '🪳';
-        case 'toad': return '🐸';
-        case 'rat': return '🐀';
-        case 'scorpion': return '🦂';
-        case 'stinkbug': return '🪲';
-        case 'royal': return '👑';
-        case 'joker': return '🃏👑';
-        case 'blank': return '🚫';
-        default: return '❓';
-    }
-};
-
-export const speciesLabel = (species?: Species | 'royal' | 'joker' | 'blank'): string => {
-    switch (species) {
-        case 'stinkbug': return 'Stink Bug';
-        default: return species ? species.charAt(0).toUpperCase() + species.slice(1) : '';
-    }
-};
-
-export const cardEmojiKey = (card: Card): Species | 'royal' | 'joker' | 'blank' | undefined => {
-    if (card.type === 'animal' || card.type === 'royal') {
-        return card.species;
-    }
-    return card.type;
-};
-
-// Lobby Views
-export class CockroachHostLobby extends React.Component<ViewPropsInterface, {}> {
-    public render() {
-        const mp = this.props.MP;
-
-        return mp.getPluginView(
-            'gameshell',
-            'HostShell-Main',
-            {
-                'gameName': 'Cockroach Poker',
-                'links': {
-                    'home': {
-                        'icon': 'home',
-                        'label': 'Lobby',
-                        'view': (
-                            <div className="cockroach-lobby-container">
-                                {mp.getPluginView('lobby', 'SetNameWithLobby')}
-                            </div>
-                        )
-                    },
-                    'clients': {
-                        'icon': 'users',
-                        'label': 'Players',
-                        'view': mp.getPluginView('lobby', 'host-roommanagement')
-                    },
-                    'rules': {
-                        'icon': 'book',
-                        'label': 'Rules',
-                        'view': <CockroachRulesView />
-                    }
-                }
-            }
-        );
-    }
-}
-
-export class CockroachClientLobby extends React.Component<ViewPropsInterface, {}> {
-    public render() {
-        const mp = this.props.MP;
-
-        return mp.getPluginView(
-            'gameshell',
-            'HostShell-Main',
-            {
-                'gameName': 'Cockroach Poker',
-                'links': {
-                    'home': {
-                        'icon': 'id-card',
-                        'label': 'Lobby',
-                        'view': (
-                            <div className="cockroach-lobby-container">
-                                {mp.getPluginView('lobby', 'SetNameWithLobby')}
-                                <div className="lobby-waiting-status">
-                                    Waiting for Host to start...
-                                </div>
-                            </div>
-                        )
-                    },
-                    'rules': {
-                        'icon': 'book',
-                        'label': 'Rules',
-                        'view': <CockroachRulesView />
-                    }
-                }
-            });
-    }
-}
-
-// Rules Reference View
-export class CockroachRulesView extends React.Component<{}, {}> {
-    public render() {
-        return (
-            <div className="cockroach-rules-panel">
-                <h2>Cockroach Poker Royal Rules</h2>
-
-                <div className="rules-section">
-                    <h3>Overview</h3>
-                    <p>
-                        A 2-6 player bluffing game. One player loses, everyone else wins. Players pass cards face-down
-                        and make claims. The goal is to avoid accumulating 4 (or 5 in a 2-player game) face-up cards of
-                        the same type in your tableau.
-                    </p>
-                </div>
-
-                <div className="rules-section">
-                    <h3>Card Deck Breakdown</h3>
-                    <ul>
-                        <li><strong>65 Cards Total:</strong>
-                            <ul>
-                                <li><strong>56 Animal Cards:</strong> 8 cards for each of the 7 species (Bat 🦇, Fly 🪰, Cockroach 🪳, Toad 🐸, Rat 🐀, Scorpion 🦂, Stink Bug 🪲).</li>
-                                <li><strong>7 Royal Cards:</strong> 1 crowned card (👑) for each of the 7 species.</li>
-                                <li><strong>2 Special Cards:</strong> 1 Joker card (🃏) and 1 Blank card (🚫).</li>
-                            </ul>
-                        </li>
-                    </ul>
-                </div>
-
-                <div className="rules-section">
-                    <h3>Starting Setup</h3>
-                    <ul>
-                        <li><strong>Penalty Pile:</strong> A set number of cards are placed face-down during setup to form the penalty pile (16 cards in 2-player games, 7 cards in 3-6 player games). The top card is turned face-up and remains visible.</li>
-                        <li><strong>Hand Dealing:</strong> The remaining cards are distributed equally among all players.</li>
-                        <li><strong>Leftover Cards:</strong> If there are leftover cards during dealing:
-                            <ul>
-                                <li>If exactly 1 leftover card exists, it is given to the starting player (who starts with 1 extra card).</li>
-                                <li>Any additional leftover cards are added face-down to the penalty pile.</li>
-                            </ul>
-                        </li>
-                    </ul>
-                </div>
-
-                <div className="rules-section">
-                    <h3>Turn Order & Round Progression</h3>
-                    <ul>
-                        <li><strong>Starting Turn:</strong> The starting player of the first round is chosen randomly (and receives any leftover card from dealing).</li>
-                        <li><strong>Passing a Card:</strong> The active player chooses a card from their hand, passes it face-down to a receiver of their choice, and states a claim (e.g., &quot;Bat&quot; or &quot;Royal&quot;). The claim can be True or False.</li>
-                        <li><strong>Receiver&apos;s Options:</strong>
-                            <ul>
-                                <li><strong>Accept (Challenge):</strong> Guess whether the claim is &quot;True&quot; or &quot;False&quot;. If correct, the sender must place the card face-up in their tableau. If incorrect, you must place it in your tableau.</li>
-                                <li><strong>Pass It On:</strong> Peek at the card, and pass it to another player with a new claim (True or False).
-                                    <ul>
-                                        <li>You cannot pass the card back to the immediate previous sender.</li>
-                                        <li>You cannot pass the card to anyone who has already held the card in this passing chain.</li>
-                                        <li>Passing is entirely disabled in the 2-player variant.</li>
-                                    </ul>
-                                </li>
-                            </ul>
-                        </li>
-                        <li><strong>Final Receiver:</strong> If a card has been passed to everyone else, the last player who receives it has no option to pass and <strong>must</strong> make a challenge guess.</li>
-                        <li><strong>Subsequent Rounds:</strong> The player who loses the challenge (and takes the card or places substitute cards in their tableau) starts the next round.</li>
-                    </ul>
-                </div>
-
-                <div className="rules-section">
-                    <h3>Royal Cards & Penalty Cascades</h3>
-                    <ul>
-                        <li>Royal cards feature a crown. Stating the specific species OR &quot;Royal&quot; are both <strong>True</strong> claims (e.g. Royal Rat is true for &quot;Rat&quot; and true for &quot;Royal&quot;).</li>
-                        <li>All Royal cards in your tableau group together as one type (&quot;Royal&quot;). They do not count towards their individual species.</li>
-                        <li><strong>Royal Cascade Draw:</strong> When a Royal card enters your tableau, you must immediately draw the top face-up card of the penalty pile and place it in your tableau. If that drawn card is also a Royal card, you must draw again, repeating this cascade until you draw a non-Royal card.</li>
-                    </ul>
-                </div>
-
-                <div className="rules-section">
-                    <h3>Special Cards</h3>
-                    <ul>
-                        <li><strong>Joker:</strong> Always counts as True for species claims, and False for &quot;Royal&quot; claims.</li>
-                        <li><strong>Blank:</strong> Always counts as False for all claims.</li>
-                        <li><strong>Special Tableau Resolution:</strong> When you lose a challenge on a special card, the special card goes back into your hand. You must instead place a regular card matching the last declared species from your hand into your tableau. If you do not have one, you must place any 2 cards from your hand instead.</li>
-                    </ul>
-                </div>
-
-                <div className="rules-section">
-                    <h3>Loss Conditions</h3>
-                    <p>A player loses immediately when:</p>
-                    <ul>
-                        <li>They accumulate 4 cards (5 in 2p) of the same species or Royal type in their tableau.</li>
-                        <li>They have 0 cards in hand on their turn to start a round. Note that hand sizes are only evaluated for loss at the <strong>start</strong> of a player&apos;s turn to begin a round, not mid-round while a card is in transit.</li>
-                    </ul>
-                </div>
-            </div>
-        );
-    }
-}
-
-// Interface for view props passed from cockroach.tsx onDataChange
 interface CockroachMainProps extends ViewPropsInterface {
     gameStatus: GameStatus;
     playerIds: string[];
@@ -225,721 +38,878 @@ interface CockroachMainProps extends ViewPropsInterface {
     variant2Player: boolean;
     isHost: boolean;
     playerNames: { [playerId: string]: string };
-}
-
-interface CockroachViewState {
-    selectedCardId: number | null;
-    targetPlayerId: string | null;
-    selectedClaim: Claim | null;
+    players: { [playerId: string]: CPPlayer };
+    seq: number;
+    /** The current receiver has looked at the card, and so must pass it on. */
     peeked: boolean;
-    substituteCardIds: number[];
-    passTargetPlayerId: string | null;
-    passClaim: Claim | null;
 }
 
-class CockroachArenaView extends React.Component<CockroachMainProps, CockroachViewState> {
+interface LobbyProps extends ViewPropsInterface {
+    lobbyPlayers?: Array<{ id: string; name: string; accent: string }>;
+}
+
+const plural = (label: string, n: number) => n === 1 ? label : label === 'Fly' ? 'Flies' : `${label}s`;
+
+// ===========================================================================
+// lobby
+// ===========================================================================
+
+function LobbyBody(props: LobbyProps & { host: boolean }) {
+    const mp = props.MP;
+    const n = (props.lobbyPlayers || []).length;
+    return (
+        <div className="cp-lobby">
+            <div className="cp-lobby-hero">
+                <div className="cp-hero-critters">
+                    {SPECIES_LIST.map((sp, i) => (
+                        <span key={sp} className="cp-hero-face" style={{ animationDelay: `${i * 0.09}s` }}>
+                            <Coin kind={sp} size={44} />
+                        </span>
+                    ))}
+                </div>
+                <h2>Cockroach Poker</h2>
+                <p>Royal edition. Pass critters face-down, lie with a straight face, and don&rsquo;t be the one who
+                    ends up with four of a kind.</p>
+            </div>
+            {mp.getPluginView('lobby', 'SetNameWithLobby')}
+            <p className="cp-muted cp-lobby-note">
+                {n} player{n === 1 ? '' : 's'} · plays 2–6
+                {n === 2 ? ' · 2-player rules: no passing on, 5 of a kind loses' : ''}
+                {n > 6 ? ' · too many players for one table' : ''}
+            </p>
+            {!props.host && <div className="cp-waiting">Waiting for the host to deal…</div>}
+        </div>
+    );
+}
+
+export class CockroachHostLobby extends React.Component<LobbyProps, {}> {
+    public render() {
+        const mp = this.props.MP;
+        return mp.getPluginView('gameshell', 'HostShell-Main', {
+            'gameName': 'Cockroach Poker',
+            'links': {
+                'home': { 'icon': 'home', 'label': 'Lobby', 'view': <LobbyBody {...this.props} host={true} /> },
+                'clients': { 'icon': 'users', 'label': 'Players', 'view': mp.getPluginView('lobby', 'host-roommanagement') },
+                'rules': { 'icon': 'book', 'label': 'Rules', 'view': <CockroachRulesView /> }
+            }
+        });
+    }
+}
+
+export class CockroachClientLobby extends React.Component<LobbyProps, {}> {
+    public render() {
+        const mp = this.props.MP;
+        return mp.getPluginView('gameshell', 'HostShell-Main', {
+            'gameName': 'Cockroach Poker',
+            'links': {
+                'home': { 'icon': 'id-card', 'label': 'Lobby', 'view': <LobbyBody {...this.props} host={false} /> },
+                'rules': { 'icon': 'book', 'label': 'Rules', 'view': <CockroachRulesView /> }
+            }
+        });
+    }
+}
+
+// ===========================================================================
+// shared helpers
+// ===========================================================================
+
+/** Who called the last challenge (the final receiver of the chain). */
+function lastDecider(p: CockroachMainProps): string | null {
+    const res = p.resolutionDetails;
+    if (!res) return null;
+    const chain = p.passingChain || [];
+    if (chain.length) return chain[chain.length - 1].receiverId;
+    return res.guessedCorrectly ? null : res.loserId;
+}
+
+function threshold(p: CockroachMainProps) { return p.variant2Player ? 5 : 4; }
+
+function losingKind(p: CockroachMainProps, id: string): Claim | null {
+    const counts = tableauCounts(p.tableaus[id] || []);
+    const t = threshold(p);
+    return (CLAIMS.find(k => (counts[k] || 0) >= t) as Claim) || null;
+}
+
+const Pill: React.FC<{ truth: boolean }> = ({ truth }) => (
+    <span className={['cp-pill', truth ? 'true' : 'false'].join(' ')}>
+        <Icon id={truth ? 'check' : 'cross'} size={11} color="#ffffff" />{truth ? 'True' : 'False'}
+    </span>
+);
+
+/** Choose-a-player chips. Shows how many of the claimed kind each target already has. */
+const TargetRow: React.FC<{
+    ids: string[];
+    value: string | null;
+    onChange: (id: string) => void;
+    p: CockroachMainProps;
+    claim: Claim | null;
+}> = ({ ids, value, onChange, p, claim }) => (
+    <div className="cp-targets">
+        {ids.map(id => {
+            const pl = p.players[id];
+            const n = claim ? (tableauCounts(p.tableaus[id] || [])[claim] || 0) : 0;
+            const danger = claim && n >= threshold(p) - 1;
+            return (
+                <button key={id} type="button" className={['cp-target', value === id ? 'on' : ''].join(' ')}
+                    style={{ ['--acc' as any]: pl ? pl.accent : '#999' }} onClick={() => onChange(id)}>
+                    <Avatar player={pl} size={26} />
+                    <span className="cp-target-name">{pl ? pl.name : 'Player'}</span>
+                    {claim && (
+                        <span className={['cp-target-has', danger ? 'danger' : ''].join(' ')} title={`${pl?.name} has ${n} ${plural(KIND_LABELS[claim], n)}`}>
+                            <Coin kind={claim} size={14} />{n}
+                        </span>
+                    )}
+                </button>
+            );
+        })}
+    </div>
+);
+
+// ===========================================================================
+// arena
+// ===========================================================================
+
+interface ArenaState {
+    selKey: string | null;
+    target: string | null;
+    claim: Claim | null;
+    subPicks: { [key: string]: number };
+}
+
+const FRESH: ArenaState = { selKey: null, target: null, claim: null, subPicks: {} };
+
+class CockroachArenaView extends React.Component<CockroachMainProps, ArenaState> {
     constructor(props: CockroachMainProps) {
         super(props);
-        this.state = {
-            selectedCardId: null,
-            targetPlayerId: null,
-            selectedClaim: null,
-            peeked: false,
-            substituteCardIds: [],
-            passTargetPlayerId: null,
-            passClaim: null
-        };
+        this.state = { ...FRESH };
     }
 
-    componentDidUpdate(prevProps: CockroachMainProps) {
-        // Reset local selection state when turn or status shifts
-        if (prevProps.currentPlayerId !== this.props.currentPlayerId ||
-            prevProps.gameStatus !== this.props.gameStatus) {
-            this.setState({
-                selectedCardId: null,
-                targetPlayerId: null,
-                selectedClaim: null,
-                peeked: false,
-                substituteCardIds: [],
-                passTargetPlayerId: null,
-                passClaim: null
-            });
+    componentDidUpdate(prev: CockroachMainProps) {
+        if (prev.seq !== this.props.seq || prev.currentPlayerId !== this.props.currentPlayerId ||
+            prev.gameStatus !== this.props.gameStatus) {
+            this.setState({ ...FRESH });
         }
     }
 
-    private handleCardSelect(cardId: number) {
-        if (this.props.gameStatus === GameStatus.NewRound && this.props.currentPlayerId === this.props.MP.clientId) {
-            this.setState({ selectedCardId: cardId });
-        } else if (this.props.gameStatus === GameStatus.SpecialResolution && this.props.currentPlayerId === this.props.MP.clientId) {
-            const currentSubstitutes = [...this.state.substituteCardIds];
-            const idx = currentSubstitutes.indexOf(cardId);
-            if (idx > -1) {
-                currentSubstitutes.splice(idx, 1);
+    private me() { return this.props.MP.clientId; }
+    private nameOf = (id: string | null) => (id && this.props.players[id] ? this.props.players[id].name : 'Someone');
+
+    // ---- derived ----
+
+    private groups(): HandGroup[] { return groupHand(this.props.hand || []); }
+
+    private selectedCard(): Card | null {
+        const g = this.groups().find(x => x.key === this.state.selKey);
+        return g ? g.cards[0] : null;
+    }
+
+    private validPassOn(): string[] {
+        const { playerIds, passingChain } = this.props;
+        const me = this.me();
+        return playerIds.filter(id => id !== me &&
+            !passingChain.some(r => r.senderId === id || r.receiverId === id));
+    }
+
+    private canPassOn(): boolean {
+        return !this.props.variant2Player && this.validPassOn().length > 0;
+    }
+
+    /** Kinds that would knock out at least one opponent (they sit at threshold - 1). */
+    private lethalKinds(): Set<Claim> {
+        const out = new Set<Claim>();
+        const t = threshold(this.props);
+        for (const id of this.props.playerIds) {
+            if (id === this.me()) continue;
+            const counts = tableauCounts(this.props.tableaus[id] || []);
+            for (const k of CLAIMS) if ((counts[k] || 0) >= t - 1) out.add(k);
+        }
+        return out;
+    }
+
+    private subNeed(): { matching: boolean; need: number; claim: Claim | null } {
+        const res = this.props.resolutionDetails;
+        const hand = this.props.hand || [];
+        const claim = res ? res.claim : null;
+        const matching = !!claim && claim !== 'royal' && hand.some(c => c.type === 'animal' && c.species === claim);
+        return { matching, need: matching ? 1 : Math.min(2, hand.length), claim };
+    }
+
+    private subTotal(): number {
+        return Object.values(this.state.subPicks).reduce((a, b) => a + b, 0);
+    }
+
+    // ---- actions ----
+
+    private tapStack = (g: HandGroup) => {
+        const { gameStatus } = this.props;
+        const mine = this.props.currentPlayerId === this.me();
+        if (!mine) return;
+        if (gameStatus === GameStatus.NewRound) {
+            sfx.tap();
+            this.setState({ selKey: this.state.selKey === g.key ? null : g.key });
+        } else if (gameStatus === GameStatus.SpecialResolution) {
+            const { need } = this.subNeed();
+            const picks = { ...this.state.subPicks };
+            const cur = picks[g.key] || 0;
+            if (cur > 0 && (this.subTotal() >= need || cur >= g.cards.length)) {
+                delete picks[g.key];
+            } else if (this.subTotal() < need && cur < g.cards.length) {
+                picks[g.key] = cur + 1;
             } else {
-                currentSubstitutes.push(cardId);
+                return;
             }
-            this.setState({ substituteCardIds: currentSubstitutes });
+            sfx.tap();
+            this.setState({ subPicks: picks });
         }
-    }
+    };
 
-    private handleCardSelectClick(cardId: number) {
-        this.handleCardSelect(cardId);
-    }
+    private pass = () => {
+        const card = this.selectedCard();
+        const { target, claim } = this.state;
+        if (!card || !target || !claim) return;
+        sfx.pass();
+        this.props.MP.passCard(target, card.id, claim);
+    };
 
-    private executePass() {
-        const { selectedCardId, targetPlayerId, selectedClaim } = this.state;
-        if (selectedCardId !== null && targetPlayerId && selectedClaim) {
-            this.props.MP.passCard(targetPlayerId, selectedCardId, selectedClaim);
-        }
-    }
+    private passOn = () => {
+        const { target, claim } = this.state;
+        if (!target || !claim) return;
+        sfx.pass();
+        this.props.MP.passCard(target, null, claim);
+    };
 
-    private executePassOn() {
-        const { passTargetPlayerId, passClaim } = this.state;
-        if (passTargetPlayerId && passClaim) {
-            this.props.MP.passCard(passTargetPlayerId, null, passClaim);
-        }
-    }
-
-    private executeDecision(guess: boolean) {
+    private decide = (guess: boolean) => {
+        sfx.tap();
         this.props.MP.decideCard(guess);
+    };
+
+    private peek = () => {
+        sfx.flip();
+        this.props.MP.peekCard();
+    };
+
+    private placeSubstitutes = () => {
+        const ids: number[] = [];
+        for (const g of this.groups()) {
+            const n = this.state.subPicks[g.key] || 0;
+            g.cards.slice(0, n).forEach(c => ids.push(c.id));
+        }
+        sfx.place();
+        this.props.MP.resolveSpecial(ids);
+    };
+
+    // ---- status banner ----
+
+    private renderBanner() {
+        const p = this.props;
+        const me = this.me();
+        const actor = p.gameStatus === GameStatus.CardPassed ? p.receiverId : p.currentPlayerId;
+        const mine = actor === me;
+        const claim = p.currentClaim;
+        let text: React.ReactNode = null;
+        let icon = 'hand';
+        switch (p.gameStatus) {
+            case GameStatus.NewRound:
+                text = mine ? <>Your turn — pass a card to someone</> : <><b>{this.nameOf(actor)}</b> is choosing a card to pass</>;
+                icon = 'arrow';
+                break;
+            case GameStatus.CardPassed:
+                icon = 'eye';
+                if (p.peeked) text = mine ? <>You peeked — now pass it on</> : <><b>{this.nameOf(p.receiverId)}</b> peeked and is passing it on</>;
+                else if (mine) text = <><b>{this.nameOf(p.lastSenderId)}</b> says it&rsquo;s a {claim && <KindTag kind={claim} size={16} />} — true or false?</>;
+                else if (p.lastSenderId === me) text = <>Waiting for <b>{this.nameOf(p.receiverId)}</b> to call your {claim && <KindTag kind={claim} size={16} />}</>;
+                else text = <><b>{this.nameOf(p.receiverId)}</b> is sizing up {this.nameOf(p.lastSenderId)}&rsquo;s {claim && <KindTag kind={claim} size={16} />}</>;
+                break;
+            case GameStatus.SpecialResolution:
+                icon = 'hand';
+                text = mine ? <>You took a special card — place substitutes</> : <><b>{this.nameOf(actor)}</b> is placing substitute cards</>;
+                break;
+        }
+        const acc = actor && p.players[actor] ? p.players[actor].accent : '#999';
+        return (
+            <div className={['cp-banner', mine ? 'mine' : ''].join(' ')} style={{ ['--acc' as any]: acc }} key={`${p.seq}-${p.gameStatus}`}>
+                <span className="cp-banner-icon"><Icon id={icon} size={18} color={mine ? '#ffffff' : acc} /></span>
+                <span className="cp-banner-text">{text}</span>
+                <span className="cp-banner-stake">
+                    <Coin kind="royal" size={16} />
+                    <span>{threshold(p)} of a kind loses</span>
+                </span>
+            </div>
+        );
     }
 
-    private executeResolveSpecial() {
-        this.props.MP.resolveSpecial(this.state.substituteCardIds);
+    // ---- composer (start of round) ----
+
+    private renderComposer() {
+        const p = this.props;
+        const me = this.me();
+        const card = this.selectedCard();
+        const { target, claim } = this.state;
+        const others = p.playerIds.filter(id => id !== me);
+        const step = !card ? 1 : !target ? 2 : !claim ? 3 : 4;
+        return (
+            <div className="cp-panel cp-composer">
+                <div className="cp-panel-title">
+                    Pass a card
+                    <span className="cp-steps">
+                        {['Card', 'Player', 'Claim'].map((s, i) => (
+                            <span key={s} className={['cp-step', step > i + 1 ? 'done' : step === i + 1 ? 'now' : ''].join(' ')}>
+                                <i>{step > i + 1 ? <Icon id="check" size={10} color="#ffffff" /> : i + 1}</i>{s}
+                            </span>
+                        ))}
+                    </span>
+                </div>
+                <div className="cp-composer-body">
+                    <div className="cp-composer-card">
+                        {card
+                            ? <CPCard card={card} width={92} className="cp-pop" key={card.id} />
+                            : <div className="cp-card-slot"><Icon id="hand" size={22} color="#b9b2c4" /><span>Tap a card in your hand</span></div>}
+                    </div>
+                    <div className="cp-composer-fields">
+                        <div className="cp-field">
+                            <label>Pass to</label>
+                            <TargetRow ids={others} value={target} onChange={id => { sfx.tap(); this.setState({ target: id }); }} p={p} claim={claim} />
+                        </div>
+                        <div className="cp-field">
+                            <label>Say it&rsquo;s a…</label>
+                            <ClaimPicker value={claim} truthCard={card} onChange={c => { sfx.tap(); this.setState({ claim: c }); }} />
+                        </div>
+                    </div>
+                </div>
+                <div className="cp-actions">
+                    <button className="cp-btn primary big" disabled={step < 4} onClick={this.pass}>
+                        <Icon id="arrow" size={18} color="#ffffff" />
+                        {step < 4
+                            ? <span>Pass card</span>
+                            : <span>Pass to {this.nameOf(target)}: &ldquo;It&rsquo;s a {KIND_LABELS[claim!]}&rdquo;</span>}
+                    </button>
+                    <HonestyTag card={card} claim={claim} />
+                </div>
+            </div>
+        );
     }
 
-    render() {
-        const {
-            MP,
-            gameStatus,
-            playerIds,
-            currentPlayerId,
-            lastSenderId,
-            receiverId,
-            currentCard,
-            currentClaim,
-            passingChain,
-            penaltyPileSize,
-            penaltyTopCard,
-            tableaus,
-            hand,
-            handSizes,
-            loserId,
-            resolutionDetails,
-            variant2Player,
-            playerNames
-        } = this.props;
+    // ---- passing trail ----
 
-        const myId = MP.clientId;
-        const isMyTurn = myId === currentPlayerId;
-        const isReceiver = myId === receiverId;
-        const winThreshold = variant2Player ? 5 : 4;
-        const canPassOn = !variant2Player && playerIds.some(id => {
-            if (id === myId) return false;
-            return !passingChain.some(record => record.senderId === id || record.receiverId === id);
-        });
+    private renderTrail() {
+        const p = this.props;
+        const chain = p.passingChain || [];
+        if (!chain.length) return null;
+        const me = this.me();
+        return (
+            <div className="cp-trail">
+                <Avatar player={p.players[chain[0].senderId]} size={26} className={chain[0].senderId === me ? 'is-me' : ''} />
+                {chain.map((r, i) => (
+                    <React.Fragment key={i}>
+                        <span className="cp-trail-hop" style={{ animationDelay: `${i * 0.06}s` }}>
+                            <Coin kind={r.claim} size={18} />
+                            <i />
+                        </span>
+                        <Avatar player={p.players[r.receiverId]} size={26}
+                            className={[r.receiverId === me ? 'is-me' : '', i === chain.length - 1 && p.gameStatus === GameStatus.CardPassed ? 'is-now' : ''].join(' ')} />
+                    </React.Fragment>
+                ))}
+            </div>
+        );
+    }
 
-        // Group Tableau cards by player and type for display
-        const getPlayerTableauCounts = (playerId: string) => {
-            const counts: { [key in Claim]?: number } = {};
-            const cards = tableaus[playerId] || [];
+    // ---- card in transit ----
 
-            for (const c of cards) {
-                const key = c.type === 'royal' ? 'royal' : c.species;
-                if (key) {
-                    counts[key] = (counts[key] || 0) + 1;
-                }
-            }
-            return counts;
-        };
+    private renderTransit() {
+        const p = this.props;
+        const me = this.me();
+        const isReceiver = p.receiverId === me;
+        const isSender = p.lastSenderId === me;
+        const claim = p.currentClaim!;
+        const sender = p.players[p.lastSenderId || ''];
+        // The host only sends the card to the receiver once they have peeked.
+        const peeked = isReceiver && p.peeked && !!p.currentCard;
+        const myCount = tableauCounts(p.tableaus[me] || [])[claim] || 0;
+        const t = threshold(p);
 
         return (
-            <div className="cockroach-arena-container">
-                {/* Active Status Bar */}
-                <div className="arena-status-bar">
-                    <div className={`status-indicator ${isMyTurn ? 'my-turn' : 'opponent-turn'}`}>
-                        {gameStatus === GameStatus.NewRound && (
-                            isMyTurn ? (
-                                <span>Play a card to start the bluffing chain</span>
-                            ) : (
-                                <span>Waiting for <strong>{playerNames[currentPlayerId]}</strong> to play</span>
-                            )
-                        )}
-                        {gameStatus === GameStatus.CardPassed && (
-                            isReceiver ? (
-                                <span>Decide or Pass the card in transit</span>
-                            ) : (
-                                <span>Waiting for <strong>{playerNames[receiverId]}</strong> to decide</span>
-                            )
-                        )}
-                        {gameStatus === GameStatus.SpecialResolution && (
-                            isMyTurn ? (
-                                <span>Choose substitute card(s) from your hand</span>
-                            ) : (
-                                <span>Waiting for <strong>{playerNames[currentPlayerId]}</strong> to resolve penalty</span>
-                            )
-                        )}
+            <div className={['cp-panel', 'cp-transit', isReceiver ? 'mine' : ''].join(' ')}>
+                {this.renderTrail()}
+                <div className="cp-transit-table">
+                    <div className="cp-transit-card" key={p.seq}>
+                        <CPCard card={p.currentCard} width={108} className={peeked ? 'cp-reveal' : ''} />
+                    </div>
+                    <div className="cp-bubble" key={`b${p.seq}`} style={{ ['--acc' as any]: sender ? sender.accent : '#999' }}>
+                        <span className="cp-bubble-who"><Avatar player={sender} size={20} />{isSender ? 'You' : sender?.name}</span>
+                        <span className="cp-bubble-say">&ldquo;It&rsquo;s a <KindTag kind={claim} size={22} />&rdquo;</span>
+                        {isSender && <HonestyTag card={p.currentCard} claim={claim} />}
                     </div>
                 </div>
 
-                {/* Gameplay Transit/Action Zone (Row 1 at the top) */}
-                {gameStatus === GameStatus.CardPassed && (
-                    <div className="brutalist-panel transit-card-panel">
-                        <h3>Card In Transit</h3>
-                        <div className="transit-flow-desc">
-                            {(() => {
-                                const elements = [];
-                                if (passingChain.length > 0) {
-                                    elements.push(
-                                        <React.Fragment key={passingChain[0].senderId}>
-                                            {MP.getPluginView('lobby', 'player-tag', { clientId: passingChain[0].senderId })}
-                                        </React.Fragment>
-                                    );
-                                    for (let i = 0; i < passingChain.length; i++) {
-                                        const rec = passingChain[i];
-                                        elements.push(
-                                            <React.Fragment key={`arrow-${i}`}>
-                                                <span className="transit-arrow">➡</span>
-                                            </React.Fragment>
-                                        );
-                                        elements.push(
-                                            <React.Fragment key={rec.receiverId}>
-                                                {MP.getPluginView('lobby', 'player-tag', { clientId: rec.receiverId })}
-                                            </React.Fragment>
-                                        );
-                                    }
-                                }
-                                return elements;
-                            })()}
+                {isReceiver && !p.peeked && (
+                    <div className="cp-decide">
+                        <div className="cp-decide-row">
+                            <button className="cp-btn verdict true" onClick={() => this.decide(true)}>
+                                <Icon id="check" size={24} color="#ffffff" />
+                                <span><b>True</b><small>It is a {KIND_LABELS[claim]}</small></span>
+                            </button>
+                            <button className="cp-btn verdict false" onClick={() => this.decide(false)}>
+                                <Icon id="cross" size={24} color="#ffffff" />
+                                <span><b>False</b><small>It&rsquo;s not a {KIND_LABELS[claim]}</small></span>
+                            </button>
                         </div>
-                        <div className="transit-claim-display">
-                            Claim: <strong>{speciesEmoji(currentClaim)} {speciesLabel(currentClaim)}</strong>
-                        </div>
-
-                        <div className="card-transit-visual">
-                            {isReceiver ? (
-                                <div className={`brutalist-card transit-interactive-card ${this.state.peeked ? 'flipped' : ''}`}>
-                                    <div className="card-back">
-                                        {canPassOn && (
-                                            <button
-                                                className="brutalist-button btn-primary"
-                                                onClick={() => this.setState({ peeked: true })}
-                                            >
-                                                Peek Card
-                                            </button>
-                                        )}
-                                    </div>
-                                    <div className="card-front">
-                                        {currentCard && (
-                                            <div className={`card-detail card-type-${currentCard.type}`}>
-                                                <div className="card-emoji">
-                                                    {speciesEmoji(cardEmojiKey(currentCard))}
-                                                </div>
-                                                <div className="card-label">
-                                                    {speciesLabel(cardEmojiKey(currentCard))}
-                                                </div>
-                                                {currentCard.type === 'royal' && <div className="card-badge">👑</div>}
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            ) : (
-                                <div className="brutalist-card card-back-only">
-                                    <div className="card-back-grid"></div>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Decisions Pane */}
-                        {isReceiver && (
-                            <div className="receiver-decisions-pane">
-                                {!this.state.peeked ? (
-                                    <div className="decision-row">
-                                        <button
-                                            className="brutalist-button btn-success"
-                                            onClick={() => this.executeDecision(true)}
-                                        >
-                                            True
-                                        </button>
-                                        <button
-                                            className="brutalist-button btn-danger"
-                                            onClick={() => this.executeDecision(false)}
-                                        >
-                                            False
-                                        </button>
-                                    </div>
-                                ) : (
-                                    <div className="peeked-info-text">
-                                        You peeked at the card. You must pass it on below.
-                                    </div>
-                                )}
-
-                                <div className="pass-on-section">
-                                    <h4>Or Pass It On</h4>
-                                    {variant2Player ? (
-                                        <p className="pass-disabled-text">Passing is disabled for 2-player games.</p>
-                                    ) : !canPassOn ? (
-                                        <p className="pass-disabled-text">Passing is not allowed as you are the last player in the passing chain.</p>
-                                    ) : !this.state.peeked ? (
-                                        <p className="peek-warning-text">You must peek at the card before you can pass it on</p>
-                                    ) : (
-                                        (() => {
-                                            const validReceivers = playerIds.filter(id => {
-                                                if (id === myId) return false;
-                                                const hasHeld = passingChain.some(
-                                                    record => record.senderId === id || record.receiverId === id
-                                                );
-                                                return !hasHeld;
-                                            });
-
-                                            return (
-                                                <div className="pass-on-form">
-                                                    <div className="form-group">
-                                                        <label>Select Next Receiver:</label>
-                                                        <div className="player-select-list">
-                                                            {validReceivers.map(id => {
-                                                                const isSelected = this.state.passTargetPlayerId === id;
-                                                                return (
-                                                                    <div
-                                                                        key={id}
-                                                                        className={`player-select-chip ${isSelected ? 'active' : ''}`}
-                                                                        onClick={() => this.setState({ passTargetPlayerId: id })}
-                                                                    >
-                                                                        {MP.getPluginView('lobby', 'player-tag', { clientId: id, invertColors: isSelected })}
-                                                                    </div>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    </div>
-
-                                                    <div className="form-group">
-                                                        <label>Select Claim:</label>
-                                                        <div className="claims-grid">
-                                                            {SPECIES_LIST.map(sp => (
-                                                                <button
-                                                                    key={sp}
-                                                                    type="button"
-                                                                    className={`claim-chip ${this.state.passClaim === sp ? 'active' : ''}`}
-                                                                    onClick={() => this.setState({ passClaim: sp })}
-                                                                >
-                                                                    {speciesEmoji(sp)}
-                                                                </button>
-                                                            ))}
-                                                            <button
-                                                                type="button"
-                                                                className={`claim-chip royal-chip ${this.state.passClaim === 'royal' ? 'active' : ''}`}
-                                                                onClick={() => this.setState({ passClaim: 'royal' })}
-                                                            >
-                                                                {speciesEmoji('royal')}
-                                                            </button>
-                                                        </div>
-                                                    </div>
-
-                                                    <button
-                                                        className="brutalist-button btn-primary"
-                                                        disabled={!this.state.passTargetPlayerId || !this.state.passClaim}
-                                                        onClick={() => this.executePassOn()}
-                                                    >
-                                                        Pass Card
-                                                    </button>
-                                                </div>
-                                            );
-                                        })()
-                                    )}
-                                </div>
-                            </div>
+                        {this.canPassOn()
+                            ? <button className="cp-btn ghost" onClick={this.peek}><Icon id="eye" size={18} />Peek &amp; pass it on</button>
+                            : <p className="cp-note">{p.variant2Player ? 'No passing on in a 2-player game — you have to call it.' : 'Everyone else has held this card — you have to call it.'}</p>}
+                        {myCount >= t - 1 && (
+                            <p className="cp-risk"><Icon id="skull" size={16} color="#e2504a" />
+                                You already have {myCount} {plural(KIND_LABELS[claim], myCount)} — one more and you lose.</p>
                         )}
                     </div>
                 )}
 
-                {/* Active Player Setup Card Form (Row 1 at the top) */}
-                {gameStatus === GameStatus.NewRound && isMyTurn && (
-                    <div className="brutalist-panel active-play-panel">
-                        <h3>Play a Card</h3>
-                        <p className="action-instruction">Choose a card, receiver, and claim to start the round</p>
-
-                        {this.state.selectedCardId === null ? (
-                            <div className="select-card-prompt">
-                                Select a card from your hand below
-                            </div>
-                        ) : (
-                            <div className="play-form-fields">
-                                <div className="form-group">
-                                    <label>Select Receiver:</label>
-                                    <div className="player-select-list">
-                                        {playerIds
-                                            .filter(id => id !== myId)
-                                            .map(id => {
-                                                const isSelected = this.state.targetPlayerId === id;
-                                                return (
-                                                    <div
-                                                        key={id}
-                                                        className={`player-select-chip ${isSelected ? 'active' : ''}`}
-                                                        onClick={() => this.setState({ targetPlayerId: id })}
-                                                    >
-                                                        {MP.getPluginView('lobby', 'player-tag', { clientId: id, invertColors: isSelected })}
-                                                    </div>
-                                                );
-                                            })
-                                        }
-                                    </div>
-                                </div>
-
-                                <div className="form-group">
-                                    <label>Select Claim:</label>
-                                    <div className="claims-grid">
-                                        {SPECIES_LIST.map(sp => (
-                                            <button
-                                                key={sp}
-                                                type="button"
-                                                className={`claim-chip ${this.state.selectedClaim === sp ? 'active' : ''}`}
-                                                onClick={() => this.setState({ selectedClaim: sp })}
-                                            >
-                                                {speciesEmoji(sp)}
-                                            </button>
-                                        ))}
-                                        <button
-                                            type="button"
-                                            className={`claim-chip royal-chip ${this.state.selectedClaim === 'royal' ? 'active' : ''}`}
-                                            onClick={() => this.setState({ selectedClaim: 'royal' })}
-                                        >
-                                            {speciesEmoji('royal')}
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <button
-                                    className="brutalist-button btn-primary btn-play"
-                                    disabled={this.state.selectedCardId === null || !this.state.targetPlayerId || !this.state.selectedClaim}
-                                    onClick={() => this.executePass()}
-                                >
-                                    Pass Card
-                                </button>
-                            </div>
-                        )}
+                {peeked && (
+                    <div className="cp-passon">
+                        <p className="cp-note strong">It&rsquo;s really a <KindTag kind={cardKind(p.currentCard!)} size={18} />{p.currentCard!.type === 'royal' ? ' (Royal)' : ''}. Now pass it on.</p>
+                        <div className="cp-field">
+                            <label>Pass to</label>
+                            <TargetRow ids={this.validPassOn()} value={this.state.target} p={p} claim={this.state.claim}
+                                onChange={id => { sfx.tap(); this.setState({ target: id }); }} />
+                        </div>
+                        <div className="cp-field">
+                            <label>Say it&rsquo;s a…</label>
+                            <ClaimPicker value={this.state.claim} truthCard={p.currentCard} onChange={c => { sfx.tap(); this.setState({ claim: c }); }} />
+                        </div>
+                        <div className="cp-actions">
+                            <button className="cp-btn primary big" disabled={!this.state.target || !this.state.claim} onClick={this.passOn}>
+                                <Icon id="arrow" size={18} color="#ffffff" />
+                                {this.state.target && this.state.claim
+                                    ? <span>Pass to {this.nameOf(this.state.target)}: &ldquo;It&rsquo;s a {KIND_LABELS[this.state.claim]}&rdquo;</span>
+                                    : <span>Pass it on</span>}
+                            </button>
+                            <HonestyTag card={p.currentCard} claim={this.state.claim} />
+                        </div>
                     </div>
                 )}
 
-                {/* Special Card Resolution Panel (Row 1 at the top) */}
-                {gameStatus === GameStatus.SpecialResolution && isMyTurn && (
-                    <div className="brutalist-panel special-resolution-panel">
-                        <h3>Substitute Resolution</h3>
-                        {(() => {
-                            const details = resolutionDetails;
-                            if (!details) return null;
-                            const lastClaim = details.claim;
-                            const hasMatchingSpecies = (lastClaim !== 'royal') &&
-                                hand.some(c => c.type === 'animal' && c.species === lastClaim);
-
-                            return (
-                                <div className="special-resolution-content">
-                                    <p className="resolution-warning">
-                                        You took a special card ({speciesLabel(cardEmojiKey(details.card))}).
-                                        The special card remains in your hand, but you must place substitute cards in your tableau.
-                                    </p>
-
-                                    {hasMatchingSpecies ? (
-                                        <p className="substitute-instruction">
-                                            You have a card matching the last claim species.
-                                            You <strong>must</strong> select exactly 1 regular <strong>{speciesLabel(lastClaim)}</strong> card to place in your tableau.
-                                        </p>
-                                    ) : (
-                                        <p className="substitute-instruction">
-                                            You do not have a card matching the last claim species (or the claim was Royal).
-                                            You <strong>must</strong> select exactly <strong>{Math.min(2, hand.length)}</strong> card(s) of any type from your hand to place in your tableau.
-                                        </p>
-                                    )}
-
-                                    <div className="selected-substitutes-count">
-                                        Selected: {this.state.substituteCardIds.length} card(s)
-                                    </div>
-
-                                    <button
-                                        className="brutalist-button btn-primary"
-                                        onClick={() => this.executeResolveSpecial()}
-                                        disabled={
-                                            hasMatchingSpecies
-                                                ? (this.state.substituteCardIds.length !== 1 || (() => {
-                                                    const card = hand.find(c => c.id === this.state.substituteCardIds[0]);
-                                                    return !card || card.type !== 'animal' || card.species !== lastClaim;
-                                                })())
-                                                : this.state.substituteCardIds.length !== Math.min(2, hand.length)
-                                        }
-                                    >
-                                        Confirm Substitutes
-                                    </button>
-                                </div>
-                            );
-                        })()}
-                    </div>
-                )}
-
-                {/* Hand Zone (Row 2, above Penalty Pile, right below Action Zone) */}
-                <div className="brutalist-panel hand-zone-container">
-                    <h3>Your Hand <span>(🃏 {hand.length})</span></h3>
-                    <div className="hand-cards-list">
-                        {hand.length === 0 ? (
-                            <div className="empty-hand-text">No cards in hand</div>
-                        ) : (
-                            hand.map(card => {
-                                const isSelected = this.state.selectedCardId === card.id;
-                                const isSubSelected = this.state.substituteCardIds.includes(card.id);
-                                const isHighlighted = isSelected || isSubSelected;
-
-                                return (
-                                    <div
-                                        key={card.id}
-                                        className={`brutalist-card hand-card card-type-${card.type} ${isHighlighted ? 'selected' : ''}`}
-                                        onClick={() => this.handleCardSelect(card.id)}
-                                    >
-                                        <div className="card-emoji">
-                                            {speciesEmoji(cardEmojiKey(card))}
-                                        </div>
-                                        <div className="card-label">
-                                            {speciesLabel(cardEmojiKey(card))}
-                                        </div>
-                                        {card.type === 'royal' && <div className="card-badge">👑</div>}
-                                    </div>
-                                );
-                            })
-                        )}
-                    </div>
-                </div>
-
-                {/* Penalty Pile (Row 3, 100% width) */}
-                <div className="brutalist-panel penalty-pile-container">
-                    <h3>Penalty Pile</h3>
-                    <div className="penalty-pile-layout">
-                        <div className="pile-stack-visual">
-                            <span className="pile-count-badge">🎴 x{penaltyPileSize}</span>
-                        </div>
-                        <div className="penalty-top-card-visual">
-                            {penaltyTopCard ? (
-                                <div className={`brutalist-card card-royal`}>
-                                    <div className="card-emoji">{speciesEmoji(penaltyTopCard.species)}</div>
-                                    <div className="card-label">
-                                        {speciesLabel(penaltyTopCard.species)}
-                                    </div>
-                                    <div className="card-badge">👑</div>
-                                </div>
-                            ) : (
-                                <div className="empty-pile-placeholder">Empty</div>
-                            )}
-                        </div>
-                    </div>
-                </div>
-
-                {/* Players Tableau List (Row 4, 100% width) */}
-                <div className="brutalist-panel players-tableaus-container">
-                    <h3>Tableaus</h3>
-                    <div className="tableaus-list">
-                        {playerIds.map(pid => {
-                            const counts = getPlayerTableauCounts(pid);
-                            const playerHandSize = handSizes[pid] || 0;
-                            const active = pid === currentPlayerId;
-
-                            return (
-                                <div key={pid} className={`player-tableau-row ${active ? 'active-player' : ''}`}>
-                                    <div className="tableau-player-header">
-                                        {MP.getPluginView('lobby', 'player-tag', { clientId: pid })}
-                                        <span className="player-hand-size">🃏 x{playerHandSize}</span>
-                                    </div>
-                                    <div className="tableau-cards-container">
-                                        {SPECIES_LIST.map(sp => {
-                                            const count = counts[sp] || 0;
-                                            if (count === 0) return null;
-                                            const warning = count >= winThreshold - 1;
-                                            return (
-                                                <div key={sp} className={`tableau-card-badge ${warning ? 'warning-pulse' : ''}`}>
-                                                    <span className="badge-emoji">{speciesEmoji(sp)}</span>
-                                                    <span className="badge-count">x{count}</span>
-                                                </div>
-                                            );
-                                        })}
-                                        {(() => {
-                                            const count = counts['royal'] || 0;
-                                            if (count === 0) return null;
-                                            const warning = count >= winThreshold - 1;
-                                            return (
-                                                <div className={`tableau-card-badge royal ${warning ? 'warning-pulse' : ''}`}>
-                                                    <span className="badge-emoji">{speciesEmoji('royal')}</span>
-                                                    <span className="badge-count">x{count}</span>
-                                                </div>
-                                            );
-                                        })()}
-                                        {Object.values(counts).reduce((a, b) => a + b, 0) === 0 && (
-                                            <span className="empty-tableau-text">No cards</span>
-                                        )}
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>
-
-                {/* Challenge Logs / Last Action Summary */}
-                {resolutionDetails && (
-                    <div className="brutalist-panel challenge-logs-container">
-                        <h3>Last Challenge Result</h3>
-                        <div className="challenge-result-summary">
-                            <div className="result-main-text">
-                                {MP.getPluginView('lobby', 'player-tag', { clientId: resolutionDetails.loserId })} took the card from {MP.getPluginView('lobby', 'player-tag', { clientId: resolutionDetails.senderId })}: <strong>{speciesEmoji(cardEmojiKey(resolutionDetails.card))} {resolutionDetails.card.type === 'royal' ? 'Royal ' : ''}{speciesLabel(cardEmojiKey(resolutionDetails.card))}</strong>
-                            </div>
-                            <div className="result-details-list">
-                                <div>Claim made: <strong>{speciesLabel(resolutionDetails.claim)}</strong></div>
-                                <div>Guess: <strong>{resolutionDetails.guess ? 'True' : 'False'}</strong> ({resolutionDetails.guessedCorrectly ? 'Guessed Correctly' : 'Guessed Incorrectly'})</div>
-                                {resolutionDetails.penaltyDrawn.length > 0 && (
-                                    <div className="penalty-draws-summary">
-                                        Royal Penalty Cascade: Drew <strong>{resolutionDetails.penaltyDrawn.length}</strong> card(s) from pile: {resolutionDetails.penaltyDrawn.map(c => speciesEmoji(cardEmojiKey(c))).join(' ')}
-                                    </div>
-                                )}
-                                {resolutionDetails.specialSubstitute.length > 0 && (
-                                    <div className="special-substitutes-summary">
-                                        Special substitute placed in tableau: {resolutionDetails.specialSubstitute.map(c => speciesEmoji(cardEmojiKey(c))).join(' ')}
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    </div>
+                {!isReceiver && (
+                    <p className="cp-note center">
+                        <span className="cp-dots"><i /><i /><i /></span>
+                        {this.nameOf(p.receiverId)} {p.peeked ? 'peeked and is passing it on' : 'is deciding'}
+                    </p>
                 )}
             </div>
         );
     }
-}
 
-// Victory Screen
-class CockroachGameOverScreen extends React.Component<CockroachMainProps, {}> {
-    render() {
-        const { MP, playerIds, loserId, isHost } = this.props;
+    // ---- result reveal ----
 
+    private renderResult(compact = false) {
+        const p = this.props;
+        const res = p.resolutionDetails;
+        if (!res) return null;
+        const me = this.me();
+        const decider = lastDecider(p);
+        const loser = p.players[res.loserId];
         return (
-            <div className="cockroach-game-over-container">
-                <div className="brutalist-panel victory-panel">
-                    <h2>Game Over</h2>
-                    <div className="loser-display-box">
-                        <div className="loser-label">Loser</div>
-                        {loserId && (
-                            <div className="loser-name-badge">
-                                {MP.getPluginView('lobby', 'player-tag', { clientId: loserId })}
-                            </div>
-                        )}
-                        <p className="losers-outcome-desc">
-                            All other players have successfully won the challenge!
-                        </p>
+            <div className={['cp-panel', 'cp-result', res.guessedCorrectly ? 'called' : 'fooled', compact ? 'compact' : ''].join(' ')} key={`r${res.card.id}-${res.loserId}-${res.penaltyDrawn.length}-${res.specialSubstitute.length}`}>
+                <div className="cp-result-card">
+                    <CPCard card={res.card} width={compact ? 64 : 96} className="cp-reveal" />
+                </div>
+                <div className="cp-result-lines">
+                    <div className="cp-result-line l1"><Who player={p.players[res.senderId]} you={res.senderId === me} /> said <KindTag kind={res.claim} size={18} /></div>
+                    <div className="cp-result-line l2">{decider ? <Who player={p.players[decider]} you={decider === me} /> : 'They'} called <Pill truth={res.guess} /></div>
+                    <div className="cp-result-verdict l3" style={{ ['--acc' as any]: loser ? loser.accent : '#999' }}>
+                        <b>{res.guessedCorrectly ? 'Called it!' : 'Fooled!'}</b>
+                        <span>It was a {cardName(res.card)} — <Who player={loser} you={res.loserId === me} /> {res.loserId === me ? 'take' : 'takes'} it</span>
                     </div>
-
-                    {isHost ? (
-                        <div className="game-over-actions">
-                            <button
-                                className="brutalist-button btn-primary"
-                                onClick={() => MP.restartGame()}
-                            >
-                                Play Again
-                            </button>
-                            <button
-                                className="brutalist-button btn-secondary"
-                                onClick={() => MP.backToLobby()}
-                            >
-                                Lobby
-                            </button>
+                    {res.penaltyDrawn.length > 0 && (
+                        <div className="cp-result-extra l4">
+                            <Coin kind="royal" size={18} /><span>Royal penalty:</span>
+                            {res.penaltyDrawn.map((c, i) => (
+                                <span key={c.id} className="cp-mini-pop" style={{ animationDelay: `${0.9 + i * 0.25}s` }}>
+                                    <CPCard card={c} width={34} />
+                                </span>
+                            ))}
                         </div>
-                    ) : (
-                        <div className="lobby-waiting-status">
-                            Waiting for host to start next game...
+                    )}
+                    {res.specialSubstitute.length > 0 && (
+                        <div className="cp-result-extra l4">
+                            <span>Placed instead:</span>
+                            {res.specialSubstitute.map((c, i) => (
+                                <span key={c.id} className="cp-mini-pop" style={{ animationDelay: `${0.3 + i * 0.2}s` }}>
+                                    <CPCard card={c} width={34} />
+                                </span>
+                            ))}
                         </div>
                     )}
                 </div>
             </div>
         );
     }
+
+    // ---- special-card substitutes ----
+
+    private renderSpecial() {
+        const p = this.props;
+        const res = p.resolutionDetails;
+        if (!res) return null;
+        const { matching, need, claim } = this.subNeed();
+        const total = this.subTotal();
+        return (
+            <div className="cp-panel cp-special mine">
+                <div className="cp-special-head">
+                    <CPCard card={res.card} width={64} className="cp-reveal" />
+                    <div>
+                        <b>You took the {cardName(res.card)}</b>
+                        <p>It goes back into your hand. Instead, place {matching
+                            ? <>one <KindTag kind={claim!} size={16} /> from your hand</>
+                            : <><b>any {need}</b> card{need === 1 ? '' : 's'} from your hand</>} face-up in front of you.</p>
+                    </div>
+                </div>
+                <div className="cp-special-progress">
+                    {Array.from({ length: need }).map((_, i) => <i key={i} className={i < total ? 'on' : ''} />)}
+                    <span>{total} / {need} chosen — tap cards in your hand</span>
+                </div>
+                <div className="cp-actions">
+                    <button className="cp-btn primary big" disabled={total !== need} onClick={this.placeSubstitutes}>
+                        Place {need} card{need === 1 ? '' : 's'}
+                    </button>
+                </div>
+            </div>
+        );
+    }
+
+    private renderWaiting(text: React.ReactNode) {
+        return (
+            <div className="cp-panel cp-idle">
+                <CPCard card={null} width={56} className="cp-idle-card" />
+                <p className="cp-note center"><span className="cp-dots"><i /><i /><i /></span>{text}</p>
+            </div>
+        );
+    }
+
+    // ---- stage ----
+
+    private renderStage() {
+        const p = this.props;
+        const mine = p.currentPlayerId === this.me();
+        switch (p.gameStatus) {
+            case GameStatus.NewRound:
+                if (mine) {
+                    return (
+                        <>
+                            {p.resolutionDetails && this.renderResult(true)}
+                            {this.renderComposer()}
+                        </>
+                    );
+                }
+                return (
+                    <>
+                        {p.resolutionDetails && this.renderResult()}
+                        {this.renderWaiting(<>{this.nameOf(p.currentPlayerId)} is picking a card</>)}
+                    </>
+                );
+            case GameStatus.CardPassed:
+                return this.renderTransit();
+            case GameStatus.SpecialResolution:
+                return (
+                    <>
+                        {this.renderResult(mine)}
+                        {mine ? this.renderSpecial() : this.renderWaiting(<>{this.nameOf(p.currentPlayerId)} is placing substitute cards</>)}
+                    </>
+                );
+        }
+        return null;
+    }
+
+    // ---- hand ----
+
+    private renderHand() {
+        const p = this.props;
+        const me = this.me();
+        const mine = p.currentPlayerId === me;
+        const composing = mine && p.gameStatus === GameStatus.NewRound;
+        const substituting = mine && p.gameStatus === GameStatus.SpecialResolution;
+        const groups = this.groups();
+        const lethal = this.lethalKinds();
+        const { matching, claim, need } = substituting ? this.subNeed() : { matching: false, claim: null, need: 0 };
+        const hand = p.hand || [];
+        return (
+            <div className={['cp-panel', 'cp-hand', composing || substituting ? 'active' : ''].join(' ')}>
+                <div className="cp-panel-title">
+                    Your hand <span className="cp-count">{hand.length}</span>
+                    {composing && !this.state.selKey && <span className="cp-hint pulse">Tap a card to pass</span>}
+                    {substituting && <span className="cp-hint pulse">{matching ? `Tap a ${KIND_LABELS[claim!]}` : `Tap ${need} card${need === 1 ? '' : 's'}`}</span>}
+                </div>
+                {hand.length === 0
+                    ? <p className="cp-note center">No cards in hand</p>
+                    : (
+                        <div className="cp-hand-row">
+                            {groups.map((g, i) => {
+                                const c = g.cards[0];
+                                const tk = tableauKind(c);
+                                const enabled = composing || (substituting && (!matching || (c.type === 'animal' && c.species === claim)));
+                                return (
+                                    <div key={g.key} className="cp-hand-slot" style={{ animationDelay: `${i * 0.03}s` }}>
+                                        <HandStack group={g} width={72}
+                                            selected={composing && this.state.selKey === g.key}
+                                            picked={substituting ? (this.state.subPicks[g.key] || 0) : 0}
+                                            dim={substituting && !enabled}
+                                            lethal={!!tk && lethal.has(tk)}
+                                            onTap={enabled ? () => this.tapStack(g) : undefined} />
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                {hand.length > 0 && hand.length <= 2 && (
+                    <p className="cp-risk small"><Icon id="skull" size={14} color="#e2504a" />If you must start a round with an empty hand, you lose.</p>
+                )}
+            </div>
+        );
+    }
+
+    // ---- table ----
+
+    private renderPile() {
+        const p = this.props;
+        return (
+            <div className="cp-pile" title="Royal penalty pile: whoever takes a Royal also takes the top card">
+                <div className="cp-pile-stack">
+                    {p.penaltyPileSize > 1 && <span className="cp-pile-under" />}
+                    {p.penaltyTopCard
+                        ? <CPCard card={p.penaltyTopCard} width={40} key={p.penaltyTopCard.id} className="cp-pop" />
+                        : <span className="cp-pile-empty" />}
+                </div>
+                <div className="cp-pile-text">
+                    <b>Penalty pile · {p.penaltyPileSize}</b>
+                    <small>Take a <Coin kind="royal" size={12} /> Royal → also take the top card</small>
+                </div>
+            </div>
+        );
+    }
+
+    render() {
+        const p = this.props;
+        return (
+            <div className="cp-arena">
+                {this.renderBanner()}
+                <div className="cp-main">
+                    <div className="cp-col cp-col-play">
+                        <div className="cp-stage" key={`${p.gameStatus}-${p.gameStatus === GameStatus.CardPassed ? '' : p.seq}`}>
+                            {this.renderStage()}
+                        </div>
+                        {this.renderHand()}
+                    </div>
+                    <div className="cp-col cp-col-table">
+                        <TablePanel {...p} pile={this.renderPile()} />
+                    </div>
+                </div>
+            </div>
+        );
+    }
 }
 
-// Master component router
-function MainPage(props: CockroachMainProps) {
-    if (props.gameStatus === GameStatus.GameOver) {
-        return <CockroachGameOverScreen {...props} />;
+// ===========================================================================
+// seats
+// ===========================================================================
+
+const TablePanel: React.FC<CockroachMainProps & { pile?: React.ReactNode; title?: string }> = (p) => {
+    const me = p.MP.clientId;
+    const t = threshold(p);
+    const chain = p.gameStatus === GameStatus.CardPassed ? p.passingChain || [] : [];
+    const claim = p.gameStatus === GameStatus.CardPassed ? p.currentClaim : null;
+    const over = p.gameStatus === GameStatus.GameOver;
+    return (
+        <div className="cp-panel cp-table">
+            <div className="cp-panel-title">{p.title || 'The table'}</div>
+            {p.pile}
+            <div className="cp-seats">
+                {p.playerIds.map(id => {
+                    const pl = p.players[id];
+                    const counts = tableauCounts(p.tableaus[id] || []);
+                    const kinds = CLAIMS.filter(k => counts[k]).sort((a, b) => (counts[b] || 0) - (counts[a] || 0));
+                    const holding = p.gameStatus === GameStatus.CardPassed && id === p.receiverId;
+                    const held = chain.some(r => r.senderId === id) && !holding;
+                    const acting = !over && !holding && p.gameStatus !== GameStatus.CardPassed && id === p.currentPlayerId;
+                    const danger = kinds.some(k => (counts[k] || 0) >= t - 1);
+                    const lost = over && id === p.loserId;
+                    const hs = p.handSizes[id] || 0;
+                    return (
+                        <div key={id} className={['cp-seat', id === me ? 'me' : '', holding ? 'holding' : '', held ? 'held' : '',
+                            acting ? 'acting' : '', danger ? 'danger' : '', lost ? 'lost' : '', over && !lost ? 'won' : ''].join(' ')}
+                            style={{ ['--acc' as any]: pl ? pl.accent : '#999' }}>
+                            <div className="cp-seat-head">
+                                <Avatar player={pl} size={28} />
+                                <span className="cp-seat-name">{pl ? pl.name : 'Player'}{id === me && <small>you</small>}</span>
+                                {holding && <span className="cp-seat-tag hold"><Icon id="eye" size={12} color="#ffffff" />{p.peeked ? 'peeked' : 'deciding'}</span>}
+                                {acting && <span className="cp-seat-tag act">{p.gameStatus === GameStatus.SpecialResolution ? 'placing' : 'to play'}</span>}
+                                {held && <span className="cp-seat-tag done"><Icon id="check" size={10} />passed</span>}
+                                {lost && <span className="cp-seat-tag lose"><Icon id="skull" size={12} color="#ffffff" />loses</span>}
+                                <span className={['cp-seat-hand', hs <= 1 && !over ? 'low' : ''].join(' ')} title={`${hs} card${hs === 1 ? '' : 's'} in hand`}>
+                                    <Icon id="hand" size={14} color="#8a8494" />{hs}
+                                </span>
+                            </div>
+                            <div className="cp-seat-row">
+                                {kinds.length === 0
+                                    ? <span className="cp-seat-empty">Nothing face-up yet</span>
+                                    : kinds.map(k => <TallyChip key={k} kind={k} count={counts[k] || 0} threshold={t} highlight={claim === k} />)}
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
+};
+
+// ===========================================================================
+// game over
+// ===========================================================================
+
+const GameOverView: React.FC<CockroachMainProps> = (p) => {
+    const me = p.MP.clientId;
+    const loser = p.loserId ? p.players[p.loserId] : undefined;
+    const iLost = p.loserId === me;
+    const kind = p.loserId ? losingKind(p, p.loserId) : null;
+    const n = kind && p.loserId ? tableauCounts(p.tableaus[p.loserId] || [])[kind] || 0 : 0;
+    const winners = p.playerIds.filter(id => id !== p.loserId);
+    const confetti = ['#7a5ae0', '#2b9bd8', '#2fae6e', '#f2b229', '#e2504a', '#d9428c', '#9a5b34'];
+    return (
+        <div className="cp-over">
+            {!iLost && (
+                <div className="cp-confetti" aria-hidden="true">
+                    {Array.from({ length: 20 }).map((_, i) => (
+                        <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 7) * 0.22}s`, background: confetti[i % confetti.length] }} />
+                    ))}
+                </div>
+            )}
+            <div className={['cp-panel', 'cp-over-hero', iLost ? 'lost' : 'won'].join(' ')} style={{ ['--acc' as any]: loser ? loser.accent : '#999' }}>
+                <span className="cp-over-icon">
+                    {kind ? <Coin kind={kind} size={64} /> : <Icon id="hand" size={56} color="#e2504a" />}
+                    <span className="cp-over-skull"><Icon id="skull" size={26} color="#ffffff" bg="#e2504a" /></span>
+                </span>
+                <div>
+                    <small>{iLost ? 'You lose' : 'You survived!'}</small>
+                    <h2>{iLost ? 'Caught out' : `${loser ? loser.name : 'Someone'} loses`}</h2>
+                    <p>{kind
+                        ? <>{iLost ? 'You' : loser?.name} collected {n} <KindTag kind={kind} size={16} />{kind === 'royal' ? ' cards' : ''}.</>
+                        : <>{iLost ? 'You' : loser?.name} had to start a round with an empty hand.</>}</p>
+                </div>
+            </div>
+            <div className="cp-over-winners">
+                <span>Winners</span>
+                {winners.map(id => <Who key={id} player={p.players[id]} you={id === me} />)}
+            </div>
+            {p.isHost ? (
+                <div className="cp-actions center">
+                    <button className="cp-btn primary big" onClick={() => p.MP.restartGame()}>Play again</button>
+                    <button className="cp-btn ghost" onClick={() => p.MP.backToLobby()}>Back to lobby</button>
+                </div>
+            ) : (
+                <p className="cp-note center">Waiting for the host to deal again…</p>
+            )}
+            <TablePanel {...p} title="Final table" />
+        </div>
+    );
+};
+
+// ===========================================================================
+// main page
+// ===========================================================================
+
+class SettingsView extends React.Component<{ isHost: boolean; MP: any }, { muted: boolean }> {
+    state = { muted: isMuted() };
+    render() {
+        return (
+            <div className="cp-settings">
+                <button className="cp-btn ghost" onClick={() => { setMuted(!this.state.muted); this.setState({ muted: !this.state.muted }); }}>
+                    {this.state.muted ? 'Unmute sounds' : 'Mute sounds'}
+                </button>
+                {this.props.isHost && (
+                    <>
+                        <button className="cp-btn" onClick={() => this.props.MP.restartGame()}>Restart game</button>
+                        <button className="cp-btn ghost" onClick={() => this.props.MP.backToLobby()}>Back to lobby</button>
+                    </>
+                )}
+            </div>
+        );
     }
-    return <CockroachArenaView {...props} />;
 }
 
 export class CockroachMainPage extends React.Component<CockroachMainProps, {}> {
-    public render() {
-        const mp = this.props.MP;
+    private timers: any[] = [];
 
-        const links = {
+    componentDidUpdate(prev: CockroachMainProps) {
+        const p = this.props;
+        if (p.seq === prev.seq) return;
+        const me = p.MP.clientId;
+        const later = (fn: () => void, ms: number) => this.timers.push(setTimeout(fn, ms));
+        if (p.gameStatus === GameStatus.GameOver) {
+            if (prev.gameStatus === GameStatus.CardPassed && p.resolutionDetails) {
+                if (p.resolutionDetails.guessedCorrectly) sfx.correct(); else sfx.fooled();
+            }
+            later(() => (p.loserId === me ? sfx.lose() : sfx.fanfare()), 600);
+            return;
+        }
+        if (p.gameStatus === GameStatus.CardPassed) {
+            if (p.lastSenderId !== me) sfx.pass();
+            if (p.receiverId === me) later(() => sfx.turn(), 300);
+            return;
+        }
+        const res = p.resolutionDetails;
+        if (prev.gameStatus === GameStatus.CardPassed && res) {
+            if (res.guessedCorrectly) sfx.correct(); else sfx.fooled();
+            later(() => sfx.place(), 450);
+            if (res.penaltyDrawn.length) sfx.royal(res.penaltyDrawn.length);
+            const myCounts = tableauCounts(p.tableaus[me] || []);
+            if (res.loserId === me && CLAIMS.some(k => (myCounts[k] || 0) === threshold(p) - 1)) later(() => sfx.warn(), 900);
+        } else if (prev.gameStatus === GameStatus.SpecialResolution && p.currentPlayerId !== me) {
+            sfx.place();
+        }
+        if (p.currentPlayerId === me && (p.gameStatus === GameStatus.NewRound || p.gameStatus === GameStatus.SpecialResolution)) {
+            later(() => sfx.turn(), 800);
+        }
+    }
+
+    componentWillUnmount() {
+        this.timers.forEach(t => clearTimeout(t));
+    }
+
+    public render() {
+        const p = this.props;
+        const mp = p.MP;
+        const me = mp.clientId;
+        const over = p.gameStatus === GameStatus.GameOver;
+
+        const links: any = {
             'home': {
                 'icon': 'gamepad',
-                'label': 'Arena',
-                'view': MainPage(this.props)
+                'label': 'Table',
+                'view': over ? <GameOverView {...p} /> : <CockroachArenaView {...p} />
             },
             'rules': {
                 'icon': 'book',
                 'label': 'Rules',
                 'view': <CockroachRulesView />
+            },
+            'settings': {
+                'icon': 'cogs',
+                'label': 'Settings',
+                'view': <SettingsView isHost={p.isHost} MP={mp} />
             }
         };
 
-        if (this.props.isHost) {
-            links['settings'] = {
-                'icon': 'cogs',
-                'label': 'Settings',
-                'view': (
-                    <div className="settings-panel">
-                        <button
-                            className="brutalist-button btn-primary"
-                            onClick={() => this.props.MP.restartGame()}
-                        >
-                            Restart Game
-                        </button>
-                        <button
-                            className="brutalist-button btn-secondary"
-                            onClick={() => this.props.MP.backToLobby()}
-                        >
-                            Back to Lobby
-                        </button>
-                    </div>
-                )
-            };
-        }
+        const actor = p.gameStatus === GameStatus.CardPassed ? p.receiverId : p.currentPlayerId;
+        const attention = !over && actor === me;
+        const handCount = (p.hand || []).length;
 
-        // Setup toast notifications if move changes
-        let toastNotification = null;
-        if (this.props.resolutionDetails) {
-            const res = this.props.resolutionDetails;
-            const loserName = this.props.playerNames[res.loserId] || res.loserId;
-            // Create a unique id combining details
-            const moveId = `res_${res.loserId}_${res.card.id}_${res.penaltyDrawn.length}`;
-            toastNotification = {
-                id: moveId,
-                message: `Challenge complete. ${loserName} took the card.`,
-                bgColor: '#d5482f', // Warning red accent
-                sound: FailSound,
-                duration: 5000
-            };
-        } else if (this.props.gameStatus === GameStatus.CardPassed && this.props.lastSenderId) {
-            const senderName = this.props.playerNames[this.props.lastSenderId] || this.props.lastSenderId;
-            const receiverName = this.props.playerNames[this.props.receiverId!] || this.props.receiverId!;
-            const moveId = `pass_${this.props.lastSenderId}_${this.props.receiverId}_${this.props.passingChain.length}`;
-            toastNotification = {
-                id: moveId,
-                message: `${senderName} passed a card to ${receiverName}`,
-                bgColor: '#457fc4', // Blue accent
-                sound: CardSound,
-                duration: 4000
-            };
-        }
-
-        const isMyTurn = this.props.gameStatus !== GameStatus.GameOver && mp.clientId === this.props.currentPlayerId;
-
-        return mp.getPluginView(
-            'gameshell',
-            'HostShell-Main',
-            {
-                'links': links,
-                'gameName': 'Cockroach Poker',
-                'topBarContent': `🎴 x${this.props.penaltyPileSize}`,
-                'roomClassName': isMyTurn ? 'attention-bg' : '',
-                'toastNotification': toastNotification
-            });
+        return mp.getPluginView('gameshell', 'HostShell-Main', {
+            'links': links,
+            'gameName': 'Cockroach Poker',
+            'topBarContent': (
+                <span className="cp-topbar">
+                    <span title="Cards in your hand"><Icon id="hand" size={15} color="currentColor" />{handCount}</span>
+                    <span title="Penalty pile"><Icon id="pile" size={14} color="currentColor" />{p.penaltyPileSize}</span>
+                </span>
+            ),
+            'roomClassName': attention ? 'attention-bg' : ''
+        });
     }
 }

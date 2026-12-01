@@ -28,7 +28,7 @@
 import {
     CARD_BY_ID, WORD_CARDS, HINT_CARDS, HINT_BY_ID, HintId,
     MAX_CLUE_LEN, MAX_SIGNALS, DEFAULT_ROUNDS, MIN_ROUNDS, MAX_ROUNDS, MIN_TEAM_SIZE,
-    tierOf, Tier, CardMode, dealMixedCard, guessMatches, normalise, rankFor, ChallengeId, EmoteId, isEmote, TIER_POINTS, SPEED_BONUS
+    tierOf, Tier, CardMode, TimerMode, dealMixedCard, guessMatches, normalise, rankFor, ChallengeId, EmoteId, isEmote, TIER_POINTS, SPEED_BONUS
 } from './JJData';
 
 export enum Phase {
@@ -76,6 +76,8 @@ export interface Options {
     teams?: string[][];
     /** 'mixed' deals every card fresh from the word tiers (no word repeats in a game). */
     cardMode?: CardMode;
+    /** Clue-giving timer: 'word' (co-op or teams) or 'rival' (teams only), with seconds. */
+    timer?: { mode: TimerMode; secs: number };
 }
 
 export interface Lane {
@@ -95,6 +97,8 @@ export interface Lane {
     revealFirst: boolean;
     roundHints: { by: string; hint: HintId }[];
     signals: Signal[];           // Jibber!/Jabble? — private to the lane
+    spellDeadline: number | null; // epoch ms when clue-giving must end (timer on)
+    timedOut: boolean;           // clue-giving was cut short by the timer this round
     score: number;
     history: RoundRecord[];
 }
@@ -106,6 +110,7 @@ export interface GameStateData {
     hintsEnabled: boolean;
     teamMode: boolean;
     cardMode: CardMode;
+    timer: { mode: TimerMode; secs: number };
 
     round: number;
     phase: Phase;                // Choose | Spell (in play) | Reveal | Done
@@ -146,17 +151,27 @@ function shuffle<T>(d: { rngState: number }, arr: T[]): T[] {
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
+/** Validate a timer option; 'rival' needs teams, so co-op falls back to per word. */
+function normaliseTimer(t: Options['timer'], teamMode: boolean): { mode: TimerMode; secs: number } {
+    if (!t || (t.mode !== 'word' && t.mode !== 'rival')) return { mode: 'off', secs: 0 };
+    const secs = clamp(Math.round(Number(t.secs) || 0), 5, 600);
+    return { mode: t.mode === 'rival' && !teamMode ? 'word' : t.mode, secs };
+}
+
 function emptyLane(seats: string[], guesserIdx: number, cluesTarget: number): Lane {
     return {
         seats, guesserIdx, status: Phase.Spell, clues: [], cluesTarget, turnIdx: 0, lettersLeft: 1,
         bonusGuesses: 0, guessesLeft: 1, guesses: [], correct: false, overruled: false,
-        revealLength: false, revealFirst: false, roundHints: [], signals: [], score: 0, history: []
+        revealLength: false, revealFirst: false, roundHints: [], signals: [], spellDeadline: null, timedOut: false,
+        score: 0, history: []
     };
 }
 
 export class JJGameState {
     private data: GameStateData;
     private playerIds: string[];
+    /** Wall clock for the clue timer; tests swap in a fake. Not part of the data. */
+    public now: () => number = () => Date.now();
 
     constructor(playerIds: string[]) {
         this.playerIds = [...playerIds];
@@ -198,6 +213,7 @@ export class JJGameState {
             hintsEnabled: !!opts.hints && !teamMode,
             teamMode,
             cardMode: opts.cardMode === 'mixed' ? 'mixed' : 'fixed',
+            timer: normaliseTimer(opts.timer, teamMode),
             round: 1,
             phase: Phase.Choose,
             deck: [],
@@ -247,6 +263,8 @@ export class JJGameState {
         L.revealFirst = false;
         L.roundHints = [];
         L.signals = [];
+        L.spellDeadline = null;
+        L.timedOut = false;
     }
 
     private beginRound() {
@@ -470,7 +488,67 @@ export class JJGameState {
             L.clues = [{ letters: [], stoppedBy: null, starred: false }];
             L.turnIdx = (L.guesserIdx + 1) % L.seats.length;
             L.lettersLeft = 1;
+            L.timedOut = false;
+            L.spellDeadline = this.timer().mode === 'word' ? this.now() + this.timer().secs * 1000 : null;
         });
+    }
+
+    // ------------------------------------------------------------------
+    // Clue timer
+    // ------------------------------------------------------------------
+
+    public timer(): { mode: TimerMode; secs: number } {
+        return this.data.timer || { mode: 'off', secs: 0 };
+    }
+
+    /** Earliest pending clue-giving deadline (epoch ms), or null. */
+    public nextDeadline(): number | null {
+        if (this.data.phase !== Phase.Spell) return null;
+        const ds = this.data.lanes
+            .filter(L => L.status === Phase.Spell && L.spellDeadline != null)
+            .map(L => L.spellDeadline!);
+        return ds.length ? Math.min(...ds) : null;
+    }
+
+    /**
+     * Cut short every lane whose clue-giving time has run out: a clue in
+     * progress keeps the letters it has, an empty one is dropped, and the
+     * Guesser moves on to guess (with all the time in the world).
+     * Returns true when anything changed.
+     */
+    public expire_timers(): boolean {
+        const d = this.data;
+        if (d.phase !== Phase.Spell) return false;
+        const t = this.now();
+        let changed = false;
+        d.lanes.forEach((L, li) => {
+            if (L.status !== Phase.Spell || L.spellDeadline == null || t < L.spellDeadline) return;
+            const cur = this.currentClue(L);
+            if (cur && cur.letters.length === 0) L.clues.pop();
+            L.timedOut = true;
+            this.enterGuess(li);
+            changed = true;
+        });
+        return changed;
+    }
+
+    /** Clue-giving is over for lane `li`: on to the guess. */
+    private enterGuess(li: number) {
+        const d = this.data;
+        const L = d.lanes[li];
+        L.status = Phase.Guess;
+        L.guessesLeft = 1 + L.bonusGuesses;
+        L.lettersLeft = 1;
+        L.spellDeadline = null;
+        // Rival timer: the first team done starts the other team's countdown.
+        const tm = this.timer();
+        if (tm.mode === 'rival') {
+            d.lanes.forEach(R => {
+                if (R !== L && R.status === Phase.Spell && R.spellDeadline == null) {
+                    R.spellDeadline = this.now() + tm.secs * 1000;
+                }
+            });
+        }
     }
 
     private requireSpeller(pid: string): Lane {
@@ -513,9 +591,7 @@ export class JJGameState {
         const first = last ? null : this.makeLetter(ch!, pid);
         clue.stoppedBy = pid;
         if (last) {
-            L.status = Phase.Guess;
-            L.guessesLeft = 1 + L.bonusGuesses;
-            L.lettersLeft = 1;
+            this.enterGuess(this.laneOf(pid));
             return;
         }
         L.clues.push({ letters: [first!], stoppedBy: null, starred: false });
@@ -696,6 +772,7 @@ export class JJGameState {
                 L.turnIdx = (L.guesserIdx + 1) % L.seats.length;
                 L.lettersLeft = 1;
                 L.signals = [];
+                L.spellDeadline = null;     // the clock restarts with the new word
                 break;
             }
             case 'highlighter': {

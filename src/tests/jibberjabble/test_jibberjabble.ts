@@ -166,6 +166,7 @@ describe('Jibber Jabble', () => {
             assert.throws(() => gs.add_letter(gs.guesserId(), 'A'), /turn/);
             assert.throws(() => gs.add_letter(s, '7'));
             assert.throws(() => gs.add_letter(s, 'AB'));
+            assert.equal(MAX_CLUE_LEN, 15);
             spell(gs, 'X'.repeat(MAX_CLUE_LEN));
             assert.throws(() => gs.add_letter(gs.currentSpellerId()!, 'A'), /full/);
         });
@@ -452,6 +453,159 @@ describe('Jibber Jabble', () => {
             });
             assert.equal(gs.challenges().apprentice, true);
             assert.equal(gs.challenges().alliterator, false);
+        });
+    });
+
+    // ======================================================================
+    describe('Type A: clue timer', () => {
+        /** A game whose clock we control: `clock.t` is "now" in ms. */
+        function timed(ids: string[], opts: any) {
+            const gs = new JJGameState(ids);
+            const clock = { t: 1_000_000 };
+            gs.now = () => clock.t;
+            gs.start_game({ seed: 11, hints: false, ...opts });
+            return { gs, clock };
+        }
+        const SIX = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'];
+        const TEAMS_OF = [['p1', 'p3', 'p5'], ['p2', 'p4', 'p6']];
+        function pickWord(gs: JJGameState) {
+            gs.choose_tier(gs.choosePicker()!.pickerId, 'easy');
+            gs.choose_word(gs.choosePicker()!.pickerId, 0);
+        }
+        function laneToGuess(gs: JJGameState, li: number) {
+            const sp = () => gs.currentSpellerId(li)!;
+            gs.add_letter(sp(), 'A');
+            gs.stop_clue(sp(), 'B');
+            gs.stop_clue(sp(), 'C');
+            gs.stop_clue(sp());
+        }
+
+        it('is off by default, and nothing ever expires', () => {
+            const gs = fresh();
+            assert.deepEqual(gs.timer(), { mode: 'off', secs: 0 });
+            gs.choose_word(gs.chooserId(), 0);
+            assert.equal(gs.lane().spellDeadline, null);
+            assert.equal(gs.nextDeadline(), null);
+            assert.equal(gs.expire_timers(), false);
+        });
+
+        it('per word: the clock starts on the pick and cuts clue-giving short', () => {
+            const { gs, clock } = timed(IDS, { timer: { mode: 'word', secs: 60 } });
+            assert.equal(gs.lane().spellDeadline, null, 'no clock while choosing');
+            gs.choose_word(gs.chooserId(), 0);
+            assert.equal(gs.lane().spellDeadline, clock.t + 60_000);
+            assert.equal(gs.nextDeadline(), clock.t + 60_000);
+            spell(gs, 'CA');
+            gs.stop_clue(gs.currentSpellerId()!, 'D');
+            gs.add_letter(gs.currentSpellerId()!, 'O');
+
+            clock.t += 59_999;
+            assert.equal(gs.expire_timers(), false);
+            assert.equal(gs.phase(), Phase.Spell);
+            clock.t += 1;
+            assert.equal(gs.expire_timers(), true);
+            assert.equal(gs.phase(), Phase.Guess);
+            assert.equal(gs.lane().timedOut, true);
+            assert.equal(gs.lane().spellDeadline, null);
+            assert.deepEqual(gs.clueStrings(), ['CA', 'DO'], 'the clue in progress keeps its letters');
+            assert.throws(() => gs.add_letter(gs.currentSpellerId(0) || 'b', 'X'));
+
+            // Guessing is never timed.
+            clock.t += 3_600_000;
+            assert.equal(gs.expire_timers(), false);
+            gs.submit_guess(gs.guesserId(), gs.secretWord()!);
+            assert.equal(gs.phase(), Phase.Reveal);
+            assert.equal(gs.lane().history[0].clues.length, 2);
+        });
+
+        it('per word: an empty clue in progress is dropped, and a fresh word restarts the clock', () => {
+            const { gs, clock } = timed(IDS, { timer: { mode: 'word', secs: 30 }, rounds: 3 });
+            gs.choose_word(gs.chooserId(), 0);
+            clock.t += 30_000;
+            gs.expire_timers();
+            assert.deepEqual(gs.clueStrings(), [], 'no letters at all — the Guesser guesses blind');
+            assert.equal(gs.phase(), Phase.Guess);
+            gs.submit_guess(gs.guesserId(), 'NOPE');
+            gs.next_round('a');
+            assert.equal(gs.lane().timedOut, false);
+            assert.equal(gs.lane().spellDeadline, null);
+            gs.choose_word(gs.chooserId(), 1);
+            assert.equal(gs.lane().spellDeadline, clock.t + 30_000);
+        });
+
+        it('per word: finishing the clues in time stops the clock', () => {
+            const { gs, clock } = timed(IDS, { timer: { mode: 'word', secs: 60 } });
+            playToGuess(gs);
+            assert.equal(gs.lane().spellDeadline, null);
+            assert.equal(gs.lane().timedOut, false);
+            clock.t += 120_000;
+            assert.equal(gs.expire_timers(), false);
+        });
+
+        it('per word: a Do-Over stops the clock until the new word is picked', () => {
+            const { gs, clock } = timed(IDS, { timer: { mode: 'word', secs: 60 } });
+            gs.choose_word(gs.chooserId(), 0);
+            giveHint(gs, 'a', 'doover');
+            gs.use_hint('a');
+            assert.equal(gs.phase(), Phase.Choose);
+            assert.equal(gs.nextDeadline(), null);
+            clock.t += 10_000;
+            gs.choose_word(gs.chooserId(), 2);
+            assert.equal(gs.lane().spellDeadline, clock.t + 60_000);
+        });
+
+        it('co-op asked for "after rivals" plays as per word', () => {
+            const { gs } = timed(IDS, { timer: { mode: 'rival', secs: 30 } });
+            assert.deepEqual(gs.timer(), { mode: 'word', secs: 30 });
+        });
+
+        it('teams, per word: both teams race the same clock', () => {
+            const { gs, clock } = timed(SIX, { teams: TEAMS_OF, timer: { mode: 'word', secs: 90 } });
+            pickWord(gs);
+            assert.equal(gs.lane(0).spellDeadline, clock.t + 90_000);
+            assert.equal(gs.lane(1).spellDeadline, clock.t + 90_000);
+            laneToGuess(gs, 0);
+            assert.equal(gs.lane(1).spellDeadline, clock.t + 90_000, 'unchanged by the other team finishing');
+            clock.t += 90_000;
+            gs.expire_timers();
+            assert.equal(gs.phase(0), Phase.Guess);
+            assert.equal(gs.lane(0).timedOut, false);
+            assert.equal(gs.phase(1), Phase.Guess);
+            assert.equal(gs.lane(1).timedOut, true);
+        });
+
+        it('teams, after rivals: the countdown starts when the other team finishes its clues', () => {
+            const { gs, clock } = timed(SIX, { teams: TEAMS_OF, timer: { mode: 'rival', secs: 30 } });
+            pickWord(gs);
+            assert.equal(gs.lane(0).spellDeadline, null);
+            assert.equal(gs.lane(1).spellDeadline, null);
+            clock.t += 500_000;                       // no clock yet: take your time
+            assert.equal(gs.expire_timers(), false);
+            laneToGuess(gs, 1);
+            assert.equal(gs.lane(1).spellDeadline, null, 'the finished team is not timed');
+            assert.equal(gs.lane(0).spellDeadline, clock.t + 30_000);
+            gs.add_letter(gs.currentSpellerId(0)!, 'Z');
+            clock.t += 30_000;
+            assert.equal(gs.expire_timers(), true);
+            assert.equal(gs.phase(0), Phase.Guess);
+            assert.equal(gs.lane(0).timedOut, true);
+            assert.deepEqual(gs.clueStrings(0), ['Z']);
+            // Both Guessers still guess at leisure.
+            clock.t += 600_000;
+            gs.submit_guess(gs.guesserId(0), 'NOPE');
+            gs.submit_guess(gs.guesserId(1), gs.secretWord()!);
+            assert.equal(gs.get_data().phase, Phase.Reveal);
+        });
+
+        it('teams, after rivals: a team running out of time starts no clock on anyone', () => {
+            const { gs, clock } = timed(SIX, { teams: TEAMS_OF, timer: { mode: 'rival', secs: 15 } });
+            pickWord(gs);
+            laneToGuess(gs, 0);
+            clock.t += 15_000;
+            gs.expire_timers();
+            assert.equal(gs.phase(1), Phase.Guess);
+            assert.equal(gs.lane(0).spellDeadline, null);
+            assert.equal(gs.nextDeadline(), null);
         });
     });
 

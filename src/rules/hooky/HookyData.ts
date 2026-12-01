@@ -34,7 +34,12 @@ export interface Setup {
      *  players' introductions (0) and again at the start of these rounds. Set from the host's
      *  "robot intros" lobby option (see robotCluesFor). */
     robotClues?: number[];
+    /** Host option: only words in the bundled list may be used (no "use it anyway"). Missing = off (older saves). */
+    strictWords?: boolean;
 }
+
+/** Strict word mode is the default for new games. */
+export const STRICT_WORDS_DEFAULT = true;
 
 /** How many times the robot introduces its class (2-player variant). Host option in the lobby. */
 export const ROBOT_INTROS_DEFAULT = 2;

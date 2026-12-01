@@ -28,6 +28,8 @@ export interface JJRival {
     guessesLeft: number;
     correct: boolean | null;
     overruled: boolean;
+    deadline: number | null;     // their clue-giving countdown (host epoch ms)
+    timedOut: boolean;
 }
 
 export interface JJChoose { step: 'any' | 'tier' | 'word'; pickerId: string; tier: Tier | null; }
@@ -58,6 +60,11 @@ export interface JJPublic {
     emotes: Signal[];            // everybody's faces
     hintsEnabled: boolean;
     cardMode: 'fixed' | 'mixed';
+    timerMode: 'off' | 'word' | 'rival';
+    timerSecs: number;
+    spellDeadline: number | null;   // host epoch ms; your team's clue-giving ends then
+    timedOut: boolean;              // your team's clues were cut short this round
+    serverNow: number;              // host clock when these props were sent (skew)
     hints: Record<string, HintSlot>;
     history: RoundRecord[];      // own team
     tierCounts: Record<Tier, number>;

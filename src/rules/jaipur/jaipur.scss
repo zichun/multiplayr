@@ -1,470 +1,896 @@
 /**
- * jaipur.scss - Neo-Brutalist Indian-flavored styling for Jaipur
+ * jaipur.scss — flat, soft "bazaar" skin for Jaipur.
+ *
+ * Flat minimalist skin (DESIGN_GUIDE §10.10): a warm off-white ground, white
+ * rounded panels with hairline borders, no offset shadows, selection as rings.
+ * Colour comes from the wares (one hue each, camels teal), gold rupees and each
+ * player's lobby accent; plum is the house colour. Motion: taken cards fly to
+ * whoever took them and new ones turn over in the same place, sold tokens pop
+ * out one by one, totals bump, seals are stamped, score rows cascade. All motion
+ * is disabled under prefers-reduced-motion. Everything is scoped under `.jp-*`
+ * (card-renderer overrides only under `.jp-card`).
  */
 
-@use "sass:color";
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap');
 
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&family=Inter:wght@400;500;700&display=swap');
+$ink: #3a2a33;
+$muted: #8a7480;
+$faint: #c9bac0;
+$panel: #ffffff;
+$line: #efe4da;
+$soft: #f8f1e9;
+$sand: #fdf6ec;
+$gold: #f0b429;
+$gold-ink: #5c3d00;
+$plum: #7c2f4f;
+$plum-dark: #571d36;
+$rose: #d9718c;
+$good: #2f9e64;
+$bad: #d8452f;
+$camel: #2a9d8a;
+$r: 16px;
+$spring: cubic-bezier(.2, .9, .3, 1.3);
 
-// Jaipur Indian-Flavor color palette
-$base-bg: #FAF9F6; // Alabaster/warm off-white
-$panel-bg: #FFFFFF;
-$border-color: #000000;
-$disabled-bg: #EAE8E1;
+// ---------------------------------------------------------------------------
+// keyframes
+// ---------------------------------------------------------------------------
 
-// Jaipur Rich Accents
-$accent-turmeric: #F4C430; // Vibrant Saffron/Yellow
-$accent-terracotta: #C25A3F; // Warm Terracotta Red-Orange
-$accent-indigo: #204051; // Deep Indigo Blue
-$accent-emerald: #2E8B57; // Cardamom Green
-$accent-pink: #E75480; // Indian Rose Pink
-$accent-sand: #E6D7C3;
+@keyframes jp-pop { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.1); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes jp-rise { 0% { transform: translateY(10px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes jp-flip-in {
+    0% { transform: perspective(500px) rotateY(92deg) scale(.92); opacity: 0; }
+    15% { opacity: 1; }
+    100% { transform: perspective(500px) rotateY(0) scale(1); opacity: 1; }
+}
+@keyframes jp-leave-up { 0% { transform: none; opacity: 1; } 100% { transform: translateY(-90px) scale(.6) rotate(-6deg); opacity: 0; } }
+@keyframes jp-leave-down { 0% { transform: none; opacity: 1; } 100% { transform: translateY(120px) scale(.8) rotate(4deg); opacity: 0; } }
+@keyframes jp-deal { 0% { transform: translateY(-22px) rotate(-4deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes jp-bump { 0% { transform: scale(1); } 40% { transform: scale(1.4); } 100% { transform: scale(1); } }
+@keyframes jp-blink { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+@keyframes jp-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba($gold, .5); } 50% { box-shadow: 0 0 0 6px rgba($gold, 0); } }
+@keyframes jp-ring { 0%, 100% { box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba($gold, .95); } 50% { box-shadow: 0 0 0 2px #fff, 0 0 0 6px rgba($gold, .45); } }
+@keyframes jp-stamp {
+    0% { transform: scale(2.4) rotate(-24deg); opacity: 0; }
+    60% { transform: scale(.9) rotate(4deg); opacity: 1; }
+    80% { transform: scale(1.06) rotate(-2deg); }
+    100% { transform: none; }
+}
+@keyframes jp-fall { 0% { transform: translateY(-20px) rotate(0); opacity: 1; } 100% { transform: translateY(480px) rotate(540deg); opacity: 0; } }
+@keyframes jp-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 
-// Typography Base
-.jaipur-rules-panel,
-.jaipur-arena-container,
-.jaipur-game-over-container {
+// ---------------------------------------------------------------------------
+// base / primitives
+// ---------------------------------------------------------------------------
+
+.jp-arena, .jp-over, .jp-lobby, .jp-rules, .jp-settings {
     font-family: 'Outfit', 'Inter', sans-serif;
-    color: #000000;
+    color: $ink;
     box-sizing: border-box;
-
-    h1,
-    h2,
-    h3,
-    h4 {
-        text-transform: uppercase;
-        font-weight: 800;
-        letter-spacing: 1px;
-        margin-top: 0;
-        margin-bottom: 12px;
-    }
-
-    h2 {
-        border-bottom: 4px solid #000000;
-        padding-bottom: 8px;
-        color: $accent-indigo;
-    }
-
-    h3 {
-        border-bottom: 2px solid #000000;
-        padding-bottom: 6px;
-        font-size: 1.1em;
-        color: $accent-terracotta;
-    }
+    -webkit-tap-highlight-color: transparent;
+    *, *::before, *::after { box-sizing: border-box; }
+    small { font-size: 12px; }
 }
 
-// Brutalist Panels
-.brutalist-panel {
-    background-color: $panel-bg;
-    border: 3px solid $border-color;
-    box-shadow: 4px 4px 0px $border-color;
-    padding: 12px;
-    margin-bottom: 15px;
-    position: relative;
-
-    @media (max-width: 480px) {
-        padding: 8px;
-        margin-bottom: 10px;
-    }
-
-    &.panel-turmeric {
-        background-color: color.adjust($accent-turmeric, $lightness: 35%);
-        border-color: $border-color;
-    }
-
-    &.panel-indigo {
-        background-color: color.adjust($accent-indigo, $lightness: 60%);
-        border-color: $border-color;
-    }
-
-    &.panel-terracotta {
-        background-color: color.adjust($accent-terracotta, $lightness: 40%);
-        border-color: $border-color;
-    }
+.jp-icon {
+    display: inline-flex;
+    flex: 0 0 auto;
+    vertical-align: middle;
+    svg, .expressive-vector-icon { width: 100% !important; height: 100% !important; display: block; }
 }
 
-// Tactile Buttons
-.brutalist-button {
-    font-family: 'Outfit', sans-serif;
-    text-transform: uppercase;
-    font-weight: 800;
-    font-size: 0.85em;
-    padding: 8px 14px;
-    border: 3px solid $border-color;
-    background-color: #ffffff;
-    box-shadow: 3px 3px 0px $border-color;
-    cursor: pointer;
-    transition: transform 0.1s, box-shadow 0.1s;
-    outline: none;
-    min-height: 44px;
+.jp-muted { color: $muted; font-size: .94em; }
+
+.jp-coins {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    vertical-align: middle;
+}
+
+.jp-rupees {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    vertical-align: middle;
+    white-space: nowrap;
+    b { font-weight: 800; font-variant-numeric: tabular-nums; animation: jp-bump .45s ease; }
+    &.big b { font-size: 21px; }
+}
+
+.jp-seals { display: inline-flex; gap: 2px; flex: 0 0 auto; }
+.jp-stamp { animation: jp-stamp .6s .25s cubic-bezier(.3, .8, .3, 1) both; }
+
+.jp-disc {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-
-    &:hover:not(:disabled) {
-        transform: translate(-2px, -2px);
-        box-shadow: 5px 5px 0px $border-color;
-    }
-
-    &:active:not(:disabled) {
-        transform: translate(1px, 1px);
-        box-shadow: 1px 1px 0px $border-color;
-    }
-
-    &:disabled {
-        background-color: $disabled-bg;
-        color: #7f8c8d;
-        cursor: not-allowed;
-        transform: none;
-        box-shadow: 1px 1px 0px $border-color;
-        border-color: #999;
-    }
-
-    &.btn-turmeric {
-        background-color: $accent-turmeric;
-        color: #000000;
-    }
-
-    &.btn-terracotta {
-        background-color: $accent-terracotta;
-        color: #ffffff;
-    }
-
-    &.btn-indigo {
-        background-color: $accent-indigo;
-        color: #ffffff;
-    }
-
-    &.btn-emerald {
-        background-color: $accent-emerald;
-        color: #ffffff;
-    }
+    flex: 0 0 auto;
+    border-radius: 50%;
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 0 0 1.5px #fff;
+    &.bonus { background: $plum; color: #ffd98a; }
+    &.bonus.wide { width: auto !important; padding: 0 9px; border-radius: 999px; font-size: 13px !important; }
+    &.bonus.ghost { background: #f1e3ea; color: $plum; }
 }
 
-// Main Grid Layout
-.jaipur-arena-container {
-    display: flex;
-    flex-direction: column;
-    min-height: calc(100vh - 60px);
-    width: 100%;
-    box-sizing: border-box;
-    padding: 10px;
-    gap: 15px;
-    background-color: $base-bg;
-
-    @media (max-width: 480px) {
-        padding: 6px;
-        gap: 10px;
-    }
-}
-
-// Arena Sub-Areas
-.opp-dashboard {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-bottom: 3px solid $border-color;
-    padding-bottom: 8px;
-    background-color: #ffffff;
-    padding: 8px 12px;
-    border: 3px solid $border-color;
-    box-shadow: 3px 3px 0px $border-color;
-
-    .opp-profile {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        font-weight: 800;
-        font-size: 1.05em;
-    }
-
-    .opp-stats {
-        display: flex;
-        gap: 12px;
-        font-size: 0.9em;
-        font-weight: 600;
-    }
-}
-
-// Market Card Zone
-.market-zone {
-    text-align: center;
-
-    .market-label-row {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 8px;
-
-        .deck-badge {
-            background-color: $accent-indigo;
-            color: white;
-            border: 2px solid $border-color;
-            padding: 3px 8px;
-            font-weight: 800;
-            font-size: 0.85em;
-        }
-    }
-
-    .market-cards {
-        display: flex;
-        justify-content: safe center;
-        gap: 8px;
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        padding: 12px 16px;
-    }
-}
-
-// Dashboard grid for split layout (Tokens left, Player right)
-.board-middle-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 15px;
-
-    &>div {
-        flex: 1 1 320px;
-        min-width: 0;
-    }
-}
-
-// Tokens stack styling
-.tokens-stacks-container {
-    .tokens-grid {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-    }
-
-    .token-stack-card {
-        flex: 1 1 130px;
-        border: 2px solid $border-color;
-        padding: 6px 10px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        background-color: #ffffff;
-        font-weight: 800;
-        font-size: 0.85em;
-        box-shadow: 2px 2px 0px $border-color;
-
-        &.stack-diamonds {
-            border-color: $accent-pink;
-            background-color: color.adjust($accent-pink, $lightness: 40%);
-        }
-
-        &.stack-gold {
-            border-color: $accent-turmeric;
-            background-color: color.adjust($accent-turmeric, $lightness: 35%);
-        }
-
-        &.stack-silver {
-            border-color: #95a5a6;
-            background-color: #f1f2f6;
-        }
-
-        &.stack-cloth {
-            border-color: $accent-terracotta;
-            background-color: color.adjust($accent-terracotta, $lightness: 40%);
-        }
-
-        &.stack-spice {
-            border-color: $accent-indigo;
-            background-color: color.adjust($accent-indigo, $lightness: 60%);
-        }
-
-        &.stack-leather {
-            border-color: #8b5a2b;
-            background-color: #f5ebe0;
-        }
-
-        .token-stack-visual {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 26px;
-            height: 26px;
-            border-radius: 50%;
-            border: 2px solid #000;
-            background-color: #000;
-            color: #fff;
-            font-size: 0.8em;
-            box-shadow: 1px 1px 0px #000;
-        }
-    }
-}
-
-// Card styling using geometric minimalist playing cards
-.jaipur-card-wrapper {
-    display: inline-flex;
-    flex-shrink: 0;
-    width: 68px;
-    height: 98px;
-    position: relative;
+.jp-btn {
+    font-family: 'Outfit', 'Inter', sans-serif;
+    font-weight: 700;
+    font-size: 15px;
+    border: 0;
+    border-radius: 999px;
+    padding: 10px 18px;
+    min-height: 44px;
+    background: $soft;
+    color: $ink;
     cursor: pointer;
-    user-select: none;
-    transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    white-space: nowrap;
+    transition: transform .15s, background .2s, box-shadow .2s, opacity .2s;
+    &:hover:not(:disabled) { transform: translateY(-1px); background: #f1e6da; }
+    &:active:not(:disabled) { transform: translateY(1px) scale(.98); }
+    &:focus-visible { outline: 3px solid rgba($gold, .7); outline-offset: 2px; }
+    &:disabled { opacity: .4; cursor: default; }
+    &.primary {
+        background: $plum; color: #fff; box-shadow: 0 2px 0 $plum-dark;
+        &:hover:not(:disabled) { background: #8f3a5e; }
+    }
+    &.ghost { background: transparent; box-shadow: inset 0 0 0 1.5px $line; &:hover:not(:disabled) { background: $soft; } }
+    &.big { min-height: 50px; font-size: 16px; padding: 12px 20px; }
+    &.icon { width: 44px; min-height: 44px; padding: 0; font-size: 22px; line-height: 1; flex: 0 0 auto; }
 }
 
-// Player controls bottom panel
-.player-dashboard {
-    background-color: #ffffff;
-    border: 3px solid $border-color;
-    box-shadow: 4px 4px 0px $border-color;
-    padding: 10px 12px;
-
-    .herd-row {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        border-bottom: 2px dashed #000;
-        padding-bottom: 6px;
-        margin-bottom: 8px;
-        font-weight: 700;
-        font-size: 0.9em;
-
-        .herd-list {
-            display: flex;
-            gap: 4px;
-            overflow-x: auto;
-            flex: 1;
-            margin-left: 10px;
-            padding: 4px 12px;
-            align-items: flex-end;
-
-            // Overlapping card fan look in the herd list
-            .jaipur-card-wrapper {
-                margin-right: -10px;
-                transition: transform 0.2s, margin-right 0.2s;
-            }
-        }
-    }
-
-    .hand-row {
-        h3 {
-            margin-bottom: 6px;
-            font-size: 0.95em;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-
-            span {
-                font-size: 0.8em;
-                color: #555;
-            }
-        }
-
-        .hand-cards {
-            display: flex;
-            gap: 8px;
-            overflow-x: auto;
-            padding: 12px 16px;
-        }
-    }
+.jp-chip {
+    font-family: inherit;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 32px;
+    padding: 3px 11px 3px 5px;
+    border: 0;
+    border-radius: 999px;
+    background: rgba($camel, .14);
+    color: #17695c;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    animation: jp-pop .3s $spring both;
+    &:hover { background: rgba($camel, .24); }
 }
 
-// Actions panel
-.actions-panel {
+.jp-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: var(--acc);
+    color: #fff;
+    font-weight: 800;
+    line-height: 1;
+    box-shadow: 0 0 0 2px #fff;
+    text-shadow: 0 1px 0 rgba(0, 0, 0, .18);
+}
+
+.jp-note {
+    margin: 6px 0;
+    color: $muted;
+    font-size: 14px;
     display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    text-align: center;
+    &.camel { margin: 12px 0 0; color: $ink; }
+}
+
+.jp-dots {
+    display: inline-flex;
+    gap: 3px;
+    i {
+        width: 6px; height: 6px; border-radius: 50%; background: $muted;
+        animation: jp-blink 1.2s ease-in-out infinite;
+        &:nth-child(2) { animation-delay: .15s; }
+        &:nth-child(3) { animation-delay: .3s; }
+    }
+}
+
+.jp-pop { animation: jp-pop .3s $spring both; }
+
+// ---------------------------------------------------------------------------
+// cards (card-renderer overrides scoped under .jp-card)
+// ---------------------------------------------------------------------------
+
+.jp-card {
+    display: inline-flex;
+    flex: 0 0 auto;
+    position: relative;
+    border-radius: 8%;
+    transition: box-shadow .18s;
+    .card-header-title {
+        font-size: 2.8em !important;
+        font-weight: 800 !important;
+        letter-spacing: .02em;
+        white-space: nowrap;
+    }
+    &.is-tap { cursor: pointer; }
+    &.is-tap:hover { filter: brightness(1.04); }
+    &.is-sel { box-shadow: 0 0 0 3px #fff, 0 0 0 6px $gold; border-radius: 8px; }
+}
+.jp-card-tick {
+    position: absolute;
+    top: -8px; right: -8px;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: $good;
+    box-shadow: 0 0 0 2px #fff;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 3;
+    pointer-events: none;
+    animation: jp-pop .25s $spring both;
+}
+
+.jp-price {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 22px;
+    font-size: 13px;
+    color: $gold-ink;
+    small { color: $muted; font-weight: 600; white-space: nowrap; }
+}
+
+// ---------------------------------------------------------------------------
+// panels & layout
+// ---------------------------------------------------------------------------
+
+.jp-panel {
+    background: $panel;
+    border: 1px solid $line;
+    border-radius: $r;
+    padding: 14px;
+    position: relative;
+}
+
+.jp-panel-title {
+    display: flex;
+    align-items: center;
     flex-wrap: wrap;
     gap: 8px;
-    margin-top: 10px;
-
-    .brutalist-button {
-        flex: 1 1 45%;
-        font-size: 0.8em;
-    }
+    font-size: 14px;
+    font-weight: 800;
+    color: $muted;
+    margin-bottom: 10px;
 }
 
-// Rules view styling
-.jaipur-rules-panel {
-    padding: 15px;
-    background-color: $base-bg;
-
-    .rules-section {
-        margin-bottom: 20px;
-        line-height: 1.5;
-
-        ul {
-            padding-left: 18px;
-            margin-top: 5px;
-
-            li {
-                margin-bottom: 6px;
-            }
-        }
-    }
-}
-
-// Stats & Results view styling
-.jaipur-stats-panel {
-    padding: 15px;
-
-    .score-summary-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 15px;
-        margin-bottom: 20px;
-    }
-
-    .round-log-card {
-        border: 2px solid $border-color;
-        background-color: #ffffff;
-        padding: 10px;
-        margin-bottom: 12px;
-        box-shadow: 3px 3px 0px $border-color;
-
-        h4 {
-            border-bottom: 2px solid $border-color;
-            padding-bottom: 4px;
-            margin-bottom: 8px;
-            text-transform: uppercase;
-        }
-
-        .score-row {
-            display: flex;
-            justify-content: space-between;
-            font-weight: 600;
-            font-size: 0.9em;
-            margin-bottom: 4px;
-        }
-    }
-}
-
-// Transition view overlay for round end and game over
-.jaipur-game-over-container {
-    text-align: center;
-    padding: 30px 15px;
-    max-width: 500px;
+.jp-arena {
+    padding: 10px;
+    max-width: 1080px;
     margin: 0 auto;
+}
+.jp-main {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: flex-start;
+}
+.jp-col { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.jp-col-play { flex: 3 1 340px; container-type: inline-size; }
+.jp-col-side { flex: 2 1 320px; }
 
-    .trophy-visual {
-        font-size: 4em;
-        margin-bottom: 15px;
+// ---------------------------------------------------------------------------
+// rival & ticker
+// ---------------------------------------------------------------------------
+
+.jp-rival {
+    display: flex;
+    align-items: center;
+    gap: 6px 9px;
+    padding: 8px 10px;
+    border-radius: $r;
+    background: $panel;
+    border: 1px solid $line;
+    border-left: 5px solid var(--acc);
+    transition: box-shadow .25s;
+    &.acting { box-shadow: 0 0 0 2px var(--acc); }
+}
+.jp-rival-name {
+    flex: 1 1 40px;
+    min-width: 0;
+    font-weight: 700;
+    font-size: 16px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+    small { color: var(--acc); font-weight: 700; animation: jp-pulse 1.6s ease-in-out infinite; }
+}
+.jp-rival-hand {
+    display: inline-flex;
+    align-items: center;
+    i {
+        width: 12px; height: 18px; border-radius: 3px;
+        background: $plum; box-shadow: 0 0 0 1.5px #fff;
+        & + i { margin-left: -8px; }
     }
+    b { margin-left: 5px; font-weight: 800; animation: jp-bump .45s ease; }
+}
+.jp-stat { display: inline-flex; align-items: center; gap: 4px; b { font-weight: 800; } }
 
-    .scores-card {
-        background-color: #ffffff;
-        border: 3px solid $border-color;
-        box-shadow: 4px 4px 0px $border-color;
-        padding: 20px;
-        margin-bottom: 25px;
+.jp-ticker {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-height: 40px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: $soft;
+    font-size: 14.5px;
+    animation: jp-rise .35s ease both;
+    & > b { font-weight: 800; color: $ink; box-shadow: inset 0 -3px 0 var(--acc); }
+}
+.jp-tick-tokens { display: inline-flex; gap: 2px; }
+.jp-tick-pop { display: inline-flex; animation: jp-pop .35s $spring both; }
+.jp-tick-total { display: inline-flex; animation: jp-rise .35s ease both; b { color: $good; font-size: 17px; } }
 
-        .score-item {
-            display: flex;
-            justify-content: space-between;
-            font-size: 1.2em;
-            font-weight: 800;
-            margin-bottom: 10px;
-            border-bottom: 2px dashed #eee;
-            padding-bottom: 6px;
-        }
+// ---------------------------------------------------------------------------
+// market
+// ---------------------------------------------------------------------------
+
+.jp-market {
+    background: $sand;
+    padding-top: 24px;
+    transition: border-color .25s, box-shadow .25s;
+    &.active { border-color: rgba($gold, .8); box-shadow: 0 0 0 3px rgba($gold, .2); }
+}
+// a scalloped shop awning along the top edge
+.jp-awning {
+    position: absolute;
+    left: 0; right: 0; top: 0;
+    height: 18px;
+    border-radius: ($r - 1px) ($r - 1px) 0 0;
+    overflow: hidden;
+    pointer-events: none;
+    &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: repeating-linear-gradient(90deg, $plum 0 14px, $rose 14px 28px);
+        mask: linear-gradient(#000 0 0) top / 100% 11px no-repeat, radial-gradient(circle at 7px 0, #000 6.6px, transparent 7px) 0 11px / 14px 7px repeat-x;
+        -webkit-mask: linear-gradient(#000 0 0) top / 100% 11px no-repeat, radial-gradient(circle at 7px 0, #000 6.6px, transparent 7px) 0 11px / 14px 7px repeat-x;
     }
+}
+.jp-deck {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-weight: 800;
+    color: $ink;
+    small { color: $muted; font-weight: 600; }
+    &.low { color: $bad; animation: jp-pulse 1.4s ease-in-out infinite; small { color: $bad; } }
+}
+.jp-market-row { display: flex; justify-content: center; }
+.jp-slot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    transition: transform .2s, opacity .2s;
+    &.is-sel { transform: translateY(-5px); }
+    &.is-dim { opacity: .4; }
+}
+.jp-slot-card { position: relative; display: inline-flex; }
+.jp-flip-in { display: inline-flex; animation: jp-flip-in .45s cubic-bezier(.3, .7, .3, 1) both; }
+.jp-leave {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+    display: inline-flex;
+    &.up { animation: jp-leave-up .42s ease-in both; }
+    &.down { animation: jp-leave-down .42s ease-in both; }
+}
 
-    .btn-actions {
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
+// ---------------------------------------------------------------------------
+// action bar
+// ---------------------------------------------------------------------------
+
+.jp-action {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    min-height: 76px;
+    padding: 10px 12px 10px 14px;
+    border-radius: $r;
+    background: $panel;
+    border: 1px solid $line;
+    transition: box-shadow .2s, border-color .2s;
+    &.jp-wait { background: transparent; border-style: dashed; }
+    &.mine { border-color: rgba($gold, .8); background: linear-gradient(90deg, rgba($gold, .14), rgba(255, 255, 255, 0) 75%), $panel; }
+    &.planned .jp-action-text { animation: jp-rise .22s ease both; }
+    &.ready { border-color: $plum; box-shadow: 0 0 0 1px $plum; }
+}
+.jp-action-hint {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 15px;
+    line-height: 1.35;
+    .jp-wait & { color: $muted; margin: 0 auto; b { color: $ink; } }
+}
+.jp-turn-dot {
+    flex: 0 0 auto;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: $gold;
+    animation: jp-glow 1.4s ease-in-out infinite;
+}
+.jp-action-text { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.jp-action-what {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-height: 30px;
+    b { font-weight: 800; font-size: 17px; }
+}
+.jp-action-sub {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 13.5px;
+    line-height: 1.3;
+    color: $muted;
+    &.block { color: #a3401f; font-weight: 600; }
+}
+.jp-action-btns {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+    flex: 0 1 auto;
+}
+.jp-trade { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.jp-trade-side {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    small { font-weight: 700; color: $muted; margin-right: 2px; }
+}
+.jp-trade-gap {
+    width: 26px; height: 26px; border-radius: 50%;
+    border: 2px dashed #d3b9c5;
+    animation: jp-pulse 1.4s ease-in-out infinite;
+}
+.jp-sale-tokens { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+.jp-warn { display: inline-flex; align-items: center; gap: 5px; color: $bad; font-weight: 700; }
+
+// on a phone the buttons wrap below the text: reserve that height so the hand never jumps
+@container (max-width: 480px) {
+    .jp-action { min-height: 126px; }
+    .jp-rival-hand i:nth-child(n + 4) { display: none; }
+    .jp-action-btns { flex: 1 1 100%; .primary { flex: 1 1 auto; } }
+}
+
+// ---------------------------------------------------------------------------
+// hand & herd
+// ---------------------------------------------------------------------------
+
+.jp-hand {
+    border-left: 5px solid var(--acc);
+    &.active { border-color: rgba($gold, .8); border-left-color: var(--acc); }
+}
+.jp-hand-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.jp-hand-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-weight: 700;
+    font-size: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    line-height: 1.15;
+}
+.jp-limit {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    i { width: 9px; height: 9px; border-radius: 3px; background: #eadfd6; transition: background .2s; &.on { background: $plum; } }
+    b { margin-left: 4px; font-size: 12.5px; font-weight: 700; color: $muted; }
+    &.full { i.on { background: $bad; } b { color: $bad; } }
+}
+.jp-hand-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 12px;
+    min-height: 124px;
+    align-items: flex-end;
+    padding-top: 10px;
+    & > .jp-note { align-self: center; }
+}
+.jp-fan {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    transition: opacity .2s, filter .2s;
+    &.is-dim { opacity: .35; filter: grayscale(.5); }
+}
+.jp-fan-cards { display: flex; }
+.jp-fan-slot {
+    position: relative;
+    display: inline-flex;
+    transition: transform .18s cubic-bezier(.3, .8, .3, 1.2);
+    &.up { transform: translateY(-9px); }
+    // a hairline seam so identical overlapping cards stay countable
+    & + & .jp-card::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: 8%;
+        box-shadow: -2px 0 0 rgba(255, 255, 255, .85);
+        pointer-events: none;
+        z-index: 2;
     }
+}
+.jp-deal { animation: jp-deal .4s ease both; }
+.jp-fan-foot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    min-height: 32px;
+}
+.jp-all {
+    font-family: inherit;
+    border: 0;
+    min-height: 32px;
+    padding: 2px 11px;
+    border-radius: 999px;
+    background: $soft;
+    color: $ink;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background .2s, color .2s;
+    &:hover { background: #f1e6da; }
+    &.on { background: $gold; color: $gold-ink; }
+}
+
+.jp-herd {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    margin-top: 12px;
+    padding: 6px 10px;
+    min-height: 56px;
+    border-radius: 14px;
+    background: rgba($camel, .09);
+    transition: box-shadow .2s, opacity .2s;
+    &.on { box-shadow: inset 0 0 0 2px $camel; }
+    &.is-dim { opacity: .5; }
+}
+.jp-herd-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 14px;
+    b { display: inline-block; font-size: 18px; font-weight: 800; animation: jp-bump .45s ease; }
+}
+.jp-stepper {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    small { color: #17695c; font-weight: 600; margin-right: 2px; }
+    & > b { min-width: 18px; text-align: center; font-size: 17px; font-weight: 800; }
+    .jp-btn.icon { background: #fff; color: #17695c; }
+}
+
+// ---------------------------------------------------------------------------
+// tokens
+// ---------------------------------------------------------------------------
+
+.jp-ends {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    i { width: 16px; height: 8px; border-radius: 999px; background: #eadfd6; transition: background .2s; &.on { background: $bad; } }
+    small { font-weight: 600; margin-left: 2px; }
+    &.low { color: $bad; }
+}
+.jp-ladders { display: flex; flex-direction: column; gap: 2px; }
+.jp-ladder {
+    display: grid;
+    grid-template-columns: 30px 64px 1fr;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 2px 6px;
+    margin: 0 -6px;
+    border-radius: 12px;
+    position: relative;
+    transition: background .2s, box-shadow .2s;
+    &.hl { background: $sand; box-shadow: inset 0 0 0 2px var(--kind); }
+    &.empty { .jp-coin, .jp-ladder-name { opacity: .4; } }
+}
+.jp-ladder-name { font-weight: 700; font-size: 14px; line-height: 1.1; display: flex; flex-direction: column; small { color: $muted; font-weight: 500; } }
+.jp-ladder-tokens {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    .jp-disc + .jp-disc { margin-left: -4px; }
+    .jp-disc:not(.top):not(.hl) { opacity: .72; }
+    .jp-disc.top { z-index: 2; margin-right: 2px; animation: jp-pop .35s $spring; }
+    .jp-disc.hl { z-index: 3; opacity: 1; animation: jp-ring 1.2s ease-in-out infinite; }
+    .jp-disc.hl + .jp-disc.hl { margin-left: 2px; }
+}
+.jp-socket {
+    width: 10px; height: 10px; margin-right: 3px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+    box-shadow: inset 0 0 0 1.5px #eadfd6;
+}
+.jp-ladder-empty { position: absolute; right: 6px; font-size: 12.5px; font-weight: 700; color: $bad; }
+.jp-bonuses {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid $line;
+}
+.jp-bonus {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 6px;
+    border-radius: 12px;
+    background: $soft;
+    transition: box-shadow .2s;
+    span:last-child { display: flex; flex-direction: column; line-height: 1.15; }
+    b { font-weight: 800; white-space: nowrap; }
+    small { color: $muted; white-space: nowrap; }
+    &.hl { box-shadow: inset 0 0 0 2px $plum; background: #f6e9ef; }
+    &.empty { opacity: .45; }
+}
+
+// ---------------------------------------------------------------------------
+// ledger
+// ---------------------------------------------------------------------------
+
+.jp-ledger { display: flex; flex-direction: column; }
+.jp-ledger-row {
+    display: grid;
+    grid-template-columns: 1fr 44px 1fr;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    & + & { border-top: 1px solid #f6efe8; }
+    b { font-weight: 800; font-variant-numeric: tabular-nums; min-width: 16px; }
+    .l, .r { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .l { justify-content: flex-start; }
+    .r { justify-content: flex-end; text-align: right; }
+    .m { display: flex; justify-content: center; }
+    .l .jp-ledger-discs { margin-left: auto; justify-content: flex-end; }
+    .r .jp-ledger-discs { margin-right: auto; }
+    &.head {
+        font-size: 13.5px; font-weight: 700; color: $muted; border-bottom: 1px solid $line;
+        & > span { display: flex; align-items: center; gap: 6px; min-width: 0; }
+        & > span:last-child { justify-content: flex-end; }
+    }
+    &.total {
+        border-top: 2px solid $line; min-height: 44px;
+        .m { color: $muted; font-size: 13px; font-weight: 700; }
+        .jp-rupees b { font-size: 20px; }
+    }
+    .cascade & { animation: jp-rise .35s ease both; }
+}
+.jp-ledger-discs {
+    display: flex;
+    flex-wrap: wrap;
+    .jp-disc + .jp-disc { margin-left: -5px; }
+}
+
+// ---------------------------------------------------------------------------
+// results
+// ---------------------------------------------------------------------------
+
+.jp-over {
+    position: relative;
+    padding: 10px;
+    max-width: 680px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow: hidden;
+}
+.jp-over-hero {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 18px;
+    border-left: 6px solid var(--acc);
+    small { font-weight: 700; color: $muted; font-size: 14px; }
+    h2 { margin: 0 0 4px; font-size: 27px; line-height: 1.15; font-weight: 800; }
+    p { margin: 0; color: $muted; line-height: 1.4; }
+    &.won { background: linear-gradient(90deg, rgba($gold, .2), #fff 75%); }
+}
+.jp-over-icon { flex: 0 0 auto; }
+.jp-race { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.jp-race-side {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: $r;
+    background: $soft;
+    border-left: 5px solid var(--acc);
+    min-width: 0;
+    flex-wrap: wrap;
+    b { flex: 1 1 60px; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+.jp-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.jp-history-row {
+    display: grid;
+    grid-template-columns: 74px 1fr 40px 1fr;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    & + & { border-top: 1px solid $line; }
+    .side {
+        display: flex; align-items: center; justify-content: center; gap: 7px;
+        small { display: inline-flex; align-items: center; gap: 2px; color: $muted; }
+        &.won .jp-rupees b { color: $good; }
+    }
+    .vs { text-align: center; color: $muted; font-size: 13px; }
+}
+.jp-history-n { font-weight: 700; font-size: 14px; }
+.jp-confetti {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    i {
+        position: absolute;
+        top: -10px;
+        width: 8px; height: 12px;
+        border-radius: 2px;
+        animation: jp-fall 2.6s ease-in both;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// lobby
+// ---------------------------------------------------------------------------
+
+.jp-lobby { padding: 10px; max-width: 640px; margin: 0 auto; }
+.jp-lobby-hero {
+    text-align: center;
+    padding: 16px 12px 8px;
+    h2 { margin: 14px 0 4px; font-size: 32px; font-weight: 800; color: $plum; }
+    p { margin: 0 auto; max-width: 420px; color: $muted; line-height: 1.45; }
+}
+.jp-hero-arches { display: flex; justify-content: center; align-items: flex-end; gap: 5px; border-bottom: 4px solid $plum; }
+.jp-arch {
+    flex: 0 1 46px;
+    min-width: 0;
+    height: 66px;
+    border-radius: 999px 999px 0 0;
+    background: var(--kind);
+    display: inline-flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 8px;
+    animation: jp-rise .5s ease both;
+    &.tall { flex-basis: 60px; height: 92px; }
+}
+.jp-lobby-note { text-align: center; &.warn { color: $bad; font-weight: 600; } }
+.jp-waiting {
+    text-align: center;
+    margin: 12px auto;
+    padding: 10px 16px;
+    border-radius: 999px;
+    background: $soft;
+    font-weight: 700;
+    width: fit-content;
+    animation: jp-pulse 1.8s ease-in-out infinite;
+}
+
+// ---------------------------------------------------------------------------
+// rules
+// ---------------------------------------------------------------------------
+
+.jp-rules {
+    padding: 12px 14px 24px;
+    max-width: 720px;
+    margin: 0 auto;
+    line-height: 1.55;
+    h3 { font-size: 24px; font-weight: 800; margin: 4px 0 6px; color: $plum; }
+    h4 { font-size: 16px; font-weight: 800; color: $ink; margin: 22px 0 8px; }
+    p { margin: 6px 0; }
+    p .jp-icon, .jp-rule-body .jp-icon { vertical-align: -3px; margin: 0 2px; }
+}
+.jp-rule-cards { display: flex; flex-wrap: wrap; gap: 10px; }
+.jp-rule-card {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    small { font-weight: 700; color: $muted; }
+}
+.jp-rule-step { display: flex; gap: 12px; margin: 12px 0; b { font-weight: 800; } }
+.jp-rule-n {
+    flex: 0 0 auto;
+    width: 34px; height: 34px; border-radius: 50%;
+    background: $plum;
+    display: flex; align-items: center; justify-content: center;
+}
+.jp-rule-body { color: #5c4852; }
+.jp-rule-note { padding: 8px 12px; border-radius: 12px; background: $soft; }
+.jp-rule-ladders { display: flex; flex-direction: column; gap: 4px; }
+.jp-rule-ladder {
+    display: grid;
+    grid-template-columns: 26px 70px 1fr;
+    align-items: center;
+    gap: 10px;
+    min-height: 36px;
+    & > span:nth-child(2) { font-weight: 700; line-height: 1.1; display: flex; flex-direction: column; small { color: $muted; font-weight: 500; } }
+}
+.jp-rule-discs { display: flex; flex-wrap: wrap; gap: 3px; }
+.jp-rule-bonus {
+    display: flex; flex-wrap: wrap; gap: 10px;
+    & > span { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 6px; border-radius: 999px; background: $soft; }
+    b { font-weight: 800; }
+    small { color: $muted; }
+}
+.jp-rule-list {
+    padding: 0; margin: 0; list-style: none;
+    li { display: flex; align-items: flex-start; gap: 10px; margin: 9px 0; & > .jp-icon { margin-top: 2px; } & > span:last-child { flex: 1 1 auto; min-width: 0; } }
+}
+
+// ---------------------------------------------------------------------------
+// settings & top bar
+// ---------------------------------------------------------------------------
+
+.jp-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px;
+    max-width: 320px;
+    margin: 0 auto;
+}
+.jp-topbar {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    font-weight: 800;
+    span { display: inline-flex; align-items: center; gap: 4px; }
+}
+
+// ---------------------------------------------------------------------------
+// reduced motion
+// ---------------------------------------------------------------------------
+
+@media (prefers-reduced-motion: reduce) {
+    .jp-arena *, .jp-over *, .jp-lobby *, .jp-rules * {
+        animation: none !important;
+        transition: none !important;
+    }
+    .jp-leave { display: none; }
 }

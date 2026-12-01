@@ -4,7 +4,8 @@
 
 import { describe, it } from 'mocha';
 import { strict as assert } from 'assert';
-import { JaipurGameState as GameState, GameStatus, Card } from '../../rules/jaipur/JaipurGameState';
+import { JaipurGameState as GameState, GameStatus, GameStateData, Card } from '../../rules/jaipur/JaipurGameState';
+import { planMove, previewSale, Selection } from '../../rules/jaipur/JaipurPlan';
 import { GameRuleTest } from '../GameRuleTest';
 
 describe('Jaipur Game Logic', () => {
@@ -40,12 +41,18 @@ describe('Jaipur Game Logic', () => {
                 }
 
                 // Check goods token stacks are populated
-                assert.strictEqual(data.goodsTokens['diamonds']?.length, 6);
-                assert.strictEqual(data.goodsTokens['gold']?.length, 6);
-                assert.strictEqual(data.goodsTokens['silver']?.length, 6);
-                assert.strictEqual(data.goodsTokens['cloth']?.length, 8);
-                assert.strictEqual(data.goodsTokens['spice']?.length, 8);
-                assert.strictEqual(data.goodsTokens['leather']?.length, 10);
+                assert.deepEqual(data.goodsTokens['diamonds'], [7, 7, 5, 5, 5]);
+                assert.deepEqual(data.goodsTokens['gold'], [6, 6, 5, 5, 5]);
+                assert.deepEqual(data.goodsTokens['silver'], [5, 5, 5, 5, 5]);
+                assert.deepEqual(data.goodsTokens['cloth'], [5, 3, 3, 2, 2, 1, 1]);
+                assert.deepEqual(data.goodsTokens['spice'], [5, 3, 3, 2, 2, 1, 1]);
+                assert.deepEqual(data.goodsTokens['leather'], [4, 3, 2, 1, 1, 1, 1, 1, 1]);
+
+                // Check bonus piles hold their fixed values, in some order
+                const sorted = (xs: number[]) => [...xs].sort((a, b) => a - b);
+                assert.deepEqual(sorted(data.bonusTokens['3']), [1, 1, 2, 2, 2, 3, 3]);
+                assert.deepEqual(sorted(data.bonusTokens['4']), [4, 4, 5, 5, 6, 6]);
+                assert.deepEqual(sorted(data.bonusTokens['5']), [8, 8, 9, 10, 10]);
             });
         });
 
@@ -433,6 +440,197 @@ describe('Jaipur Game Logic', () => {
         });
     });
 
+    describe('Market places, move records and restarts', () => {
+        const players = ['alice', 'bob'];
+        const fixture = (patch?: (d: GameStateData) => void) => {
+            const game = new GameState(players);
+            game.start_game('alice');
+            const data = game.get_data();
+            data.market = [
+                { id: 110, type: 'camels' },
+                { id: 111, type: 'gold' },
+                { id: 112, type: 'camels' },
+                { id: 113, type: 'spice' },
+                { id: 114, type: 'cloth' }
+            ];
+            data.deck = [{ id: 201, type: 'leather' }, { id: 202, type: 'silver' }];
+            data.players['alice'].hand = [{ id: 301, type: 'leather' }, { id: 302, type: 'leather' }];
+            data.players['alice'].herd = [{ id: 401, type: 'camels' }];
+            if (patch) patch(data);
+            return GameState.from_data(data, players);
+        };
+        const ids = (game: GameState) => game.get_data().market.map(c => c.id);
+
+        it('should refill each vacated place without moving the rest of the market', () => {
+            const single = fixture();
+            single.take_single_good('alice', 111);
+            assert.deepEqual(ids(single), [110, 201, 112, 113, 114]);
+
+            const camels = fixture();
+            camels.take_all_camels('alice');
+            assert.deepEqual(ids(camels), [201, 111, 202, 113, 114]);
+
+            const swap = fixture();
+            swap.exchange_goods('alice', [114, 111], [{ id: 301, from: 'hand' }, { id: 401, from: 'herd' }]);
+            assert.deepEqual(ids(swap), [110, 401, 112, 113, 301]);
+        });
+
+        it('should end the round when the deck cannot refill every place', () => {
+            const game = fixture(d => { d.deck = [{ id: 201, type: 'leather' }]; });
+            game.take_all_camels('alice');
+            assert.deepEqual(ids(game), [201, 111, 113, 114]);
+            assert.notEqual(game.get_data().status, GameStatus.Active);
+        });
+
+        it('should reject taking the same market card twice', () => {
+            const game = fixture();
+            assert.throws(() => game.exchange_goods('alice', [111, 111],
+                [{ id: 301, from: 'hand' }, { id: 302, from: 'hand' }]), /same market card twice/);
+            assert.deepEqual(ids(game), [110, 111, 112, 113, 114]);
+        });
+
+        it('should record what moved, and count every event', () => {
+            const game = fixture(d => { d.goodsTokens['leather'] = [4, 3]; });
+            const before = game.get_data().seq || 0;
+            game.sell_goods('alice', 'leather', [301, 302]);
+            const data = game.get_data();
+            assert.equal(data.seq, before + 1);
+            assert.deepEqual(data.lastMove!.sold, ['leather', 'leather']);
+            assert.deepEqual(data.lastMove!.tokens, [{ type: 'leather', value: 4 }, { type: 'leather', value: 3 }]);
+
+            const swap = fixture();
+            swap.exchange_goods('alice', [111, 113], [{ id: 301, from: 'hand' }, { id: 401, from: 'herd' }]);
+            assert.deepEqual(swap.get_data().lastMove!.taken, ['gold', 'spice']);
+            assert.deepEqual(swap.get_data().lastMove!.returned, ['leather', 'camels']);
+        });
+
+        it('should clear seals and rounds for a new game, but keep them between rounds', () => {
+            const game = fixture(d => { d.players['alice'].rupeesThisRound = 20; });
+            game.resolve_round_end();
+            game.next_round();
+            assert.equal(game.get_data().players['alice'].seals, 1);
+            assert.equal(game.get_data().roundNumber, 2);
+
+            game.new_game();
+            const data = game.get_data();
+            assert.equal(data.status, GameStatus.Active);
+            assert.equal(data.roundNumber, 1);
+            assert.deepEqual(data.roundResults, []);
+            assert.equal(data.players['alice'].seals, 0);
+        });
+    });
+
+    describe('Move planning', () => {
+        const players = ['alice', 'bob'];
+
+        const planFor = (data: GameStateData, selection: Selection) => planMove({
+            market: data.market,
+            hand: data.players['alice'].hand,
+            herdSize: data.players['alice'].herd.length,
+            tokens: data.goodsTokens,
+            bonuses: {
+                '3': data.bonusTokens['3'].length,
+                '4': data.bonusTokens['4'].length,
+                '5': data.bonusTokens['5'].length
+            },
+            selection
+        });
+
+        it('should preview a sale: tokens, bonus and whether it ends the round', () => {
+            const tokens = { diamonds: [], gold: [], silver: [5], cloth: [5, 3, 3, 2], spice: [1], leather: [4] };
+            const bonuses = { '3': 1, '4': 0, '5': 2 };
+            assert.deepEqual(previewSale('cloth', 3, tokens, bonuses),
+                { type: 'cloth', count: 3, tokens: [5, 3, 3], total: 11, bonus: '3', endsRound: false });
+            assert.equal(previewSale('cloth', 4, tokens, bonuses).bonus, null); // that pile is empty
+            assert.equal(previewSale('cloth', 4, tokens, bonuses).endsRound, true);
+            assert.deepEqual(previewSale('spice', 6, tokens, bonuses).tokens, [1]);
+            assert.equal(previewSale('spice', 6, tokens, bonuses).bonus, '5');
+        });
+
+        it('should ask for more cards rather than blame the hand limit while a trade is incomplete', () => {
+            const game = new GameState(players);
+            game.start_game('alice');
+            const data = game.get_data();
+            data.market = [1, 2, 3].map(id => ({ id: 500 + id, type: 'gold' as const }));
+            data.players['alice'].hand = [1, 2, 3, 4, 5, 6].map(id => ({ id: 600 + id, type: 'leather' as const }));
+            data.players['alice'].herd = [1, 2].map(id => ({ id: 700 + id, type: 'camels' as const }));
+
+            const partial = planFor(data, { market: [501, 502, 503], hand: [], camels: 0 });
+            assert.ok(partial.kind === 'exchange' && !partial.ready && /Give 3 more/.test(partial.reason!));
+            const tooMany = planFor(data, { market: [501, 502, 503], hand: [601], camels: 2 });
+            assert.ok(tooMany.kind === 'exchange' && !tooMany.ready && /more than 7/.test(tooMany.reason!));
+            const fine = planFor(data, { market: [501, 502, 503], hand: [601, 602], camels: 1 });
+            assert.ok(fine.kind === 'exchange' && fine.ready);
+        });
+
+        it('should agree with the engine on what is legal', () => {
+            let seed = 7;
+            const rnd = (n: number) => {
+                seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+                return (seed >> 8) % n;
+            };
+            const types: Card['type'][] = ['diamonds', 'gold', 'silver', 'cloth', 'spice', 'leather'];
+            const seen: { [k: string]: number } = {};
+            for (let i = 0; i < 1500; i++) {
+                const base = new GameState(players);
+                base.start_game('alice');
+                const data = base.get_data();
+                let id = 1000;
+                const card = (pool: Card['type'][]): Card => ({ id: id++, type: pool[rnd(pool.length)] });
+                const few = types.slice(rnd(4), 6);
+                data.market = Array.from({ length: 5 }, () => card([...types, 'camels']));
+                data.players['alice'].hand = Array.from({ length: rnd(8) }, () => card(few));
+                data.players['alice'].herd = Array.from({ length: rnd(5) }, () => card(['camels']));
+                if (rnd(4) === 0) data.goodsTokens['leather'] = [];
+
+                const p = data.players['alice'];
+                const saleType = p.hand.length && rnd(2) ? p.hand[0].type : null;
+                const marketPick = rnd(3) === 0 ? 1 : 2;
+                const selection: Selection = saleType
+                    ? {
+                        market: [],
+                        hand: p.hand.filter(c => c.type === saleType && rnd(4) > 0).map(c => c.id),
+                        camels: 0
+                    }
+                    : {
+                        market: data.market.filter(c => c.type !== 'camels').slice(0, marketPick).map(c => c.id),
+                        hand: rnd(3) ? p.hand.slice(0, rnd(3)).map(c => c.id) : [],
+                        camels: rnd(2) * rnd(p.herd.length + 1)
+                    };
+                const plan = planFor(data, selection);
+                if (plan.kind === 'idle' || plan.kind === 'camels') continue;
+
+                const game = GameState.from_data(data, players);
+                const attempt = () => {
+                    if (plan.kind === 'take') {
+                        game.take_single_good('alice', selection.market[0]);
+                    } else if (plan.kind === 'exchange') {
+                        game.exchange_goods('alice', selection.market, [
+                            ...selection.hand.map(x => ({ id: x, from: 'hand' as const })),
+                            ...p.herd.slice(0, selection.camels).map(c => ({ id: c.id, from: 'herd' as const }))
+                        ]);
+                    } else {
+                        const first = p.hand.find(c => c.id === selection.hand[0]);
+                        if (!first || selection.camels) throw new Error('camels cannot be sold');
+                        game.sell_goods('alice', first.type, selection.hand);
+                    }
+                };
+                const key = `${plan.kind}:${plan.ready}`;
+                seen[key] = (seen[key] || 0) + 1;
+                const context = JSON.stringify({ plan, selection, hand: p.hand, market: data.market });
+                let error: Error | null = null;
+                try { attempt(); } catch (e) { error = e as Error; }
+                assert.equal(error === null, plan.ready, `${error && error.message} ${context}`);
+                if (plan.kind === 'sell' && plan.ready && !plan.sale!.bonus) {
+                    assert.equal(game.get_data().players['alice'].rupeesThisRound, plan.sale!.total, context);
+                }
+            }
+            for (const k of ['take:true', 'take:false', 'exchange:true', 'exchange:false', 'sell:true', 'sell:false']) {
+                assert.ok(seen[k] > 5, `expected to exercise ${k}, saw ${JSON.stringify(seen)}`);
+            }
+        });
+    });
+
     describe('Type B: Jaipur Multiplayr Integration Tests', () => {
         const mockLobbyState = JSON.stringify({
             hostStore: {
@@ -481,6 +679,22 @@ describe('Jaipur Game Logic', () => {
             const names = ruleTest.getHostData('gameState').playerIds;
             assert.ok(names.includes(hostClientId));
             assert.ok(names.includes(clientClientId));
+        });
+
+        it('should start from scratch when the host restarts the game', () => {
+            const ruleTest = new GameRuleTest('jaipur', 1);
+            ruleTest.setState(mockLobbyState);
+            ruleTest.invokeHostMethod('startGame');
+            const live = ruleTest.getHostData('gameState');
+            live.data.players[live.playerIds[0]].seals = 2;
+            live.data.status = GameStatus.GameOver;
+            live.data.roundNumber = 3;
+
+            ruleTest.invokeHostMethod('restartGame');
+            const data = ruleTest.getHostData('gameState').data;
+            assert.strictEqual(data.status, GameStatus.Active);
+            assert.strictEqual(data.roundNumber, 1);
+            assert.strictEqual(data.players[live.playerIds[0]].seals, 0);
         });
     });
 });

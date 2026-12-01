@@ -1149,3 +1149,70 @@ $edge: 3px;          // ink outline width
 }
 .jj-zap { font-style: normal; margin-left: 2px; }
 .jj-teambar-side .sc { padding: 0 4px; }
+
+// ---------------------------------------------------------------------------
+// Clue timer
+// ---------------------------------------------------------------------------
+
+.jj-timer {
+    position: relative;
+    display: flex; align-items: center; gap: 10px;
+    margin: 4px auto 2px; padding: 6px 14px 10px 8px;
+    width: fit-content; max-width: 100%;
+    background: $panel;
+    border: $edge solid $ink; border-radius: 999px;
+    box-shadow: 0 3px 0 $ink;
+    overflow: hidden;
+    .secs {
+        font-size: 24px; font-weight: 900; min-width: 2ch; text-align: center;
+        font-variant-numeric: tabular-nums;
+    }
+    .lbl { font-size: 13px; font-weight: 600; color: $muted; }
+    .bar {
+        position: absolute; left: 0; right: 0; bottom: 0; height: 5px;
+        background: $line;
+        > i { display: block; height: 100%; background: $sky; transition: width .2s linear; }
+    }
+    &.urgent {
+        background: #fff3f4;
+        .secs { color: $stop; animation: jj-timer-pop .35s ease-out; }
+        .bar > i { background: $stop; }
+        .lbl { color: $stop; }
+    }
+    &.panic { animation: jj-timer-shake .5s ease-in-out infinite; }
+    &.small {
+        padding: 3px 10px 7px 5px; gap: 6px; box-shadow: 0 2px 0 $ink; border-width: 2.5px;
+        .secs { font-size: 17px; }
+        .lbl { font-size: 12px; }
+        .bar { height: 4px; }
+    }
+}
+
+@keyframes jj-timer-pop {
+    0% { transform: scale(1.5); }
+    100% { transform: scale(1); }
+}
+
+@keyframes jj-timer-shake {
+    0%, 100% { transform: rotate(0deg); }
+    25% { transform: rotate(-2deg); }
+    75% { transform: rotate(2deg); }
+}
+
+.jj-timer-note { text-align: center; font-size: 13px; color: $muted; margin: 2px 0; }
+
+.jj-timesup {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    width: fit-content; margin: 2px auto 6px; padding: 5px 14px;
+    background: $butter; border: $edge solid $ink; border-radius: 999px;
+    box-shadow: 0 3px 0 $ink;
+    font-weight: 800; font-size: 15px;
+    animation: jj-timesup-in .5s cubic-bezier(.3, 1.6, .5, 1);
+    span { font-weight: 600; font-size: 12px; color: $muted; }
+}
+
+@keyframes jj-timesup-in {
+    0% { transform: scale(.3) rotate(-12deg); opacity: 0; }
+    100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+.jj-opt-note { margin: -4px 0 0; font-size: 12px; text-align: right; }

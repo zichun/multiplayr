@@ -55,6 +55,10 @@ export interface GameStateData {
     loserId: string | null;
     resolutionDetails: ResolutionDetails | null;
     variant2Player: boolean;
+    /** Monotonic event counter (passes, challenges, substitutions, restarts) for UI keys and animations. */
+    seq?: number;
+    /** The current receiver has looked at the card in transit, and so must pass it on. */
+    peeked?: boolean;
 }
 
 export const SPECIES_LIST: Species[] = ['bat', 'fly', 'cockroach', 'toad', 'rat', 'scorpion', 'stinkbug'];
@@ -79,7 +83,9 @@ export class CockroachGameState {
             hands: {},
             loserId: null,
             resolutionDetails: null,
-            variant2Player: playerIds.length === 2
+            variant2Player: playerIds.length === 2,
+            seq: 0,
+            peeked: false
         };
 
         for (const pid of playerIds) {
@@ -125,7 +131,12 @@ export class CockroachGameState {
         };
     }
 
+    private bump(): void {
+        this.data.seq = (this.data.seq || 0) + 1;
+    }
+
     public start_game(firstPlayer?: string): void {
+        this.bump();
         this.data.status = GameStatus.NewRound;
         this.data.loserId = null;
         this.data.resolutionDetails = null;
@@ -133,6 +144,7 @@ export class CockroachGameState {
         this.data.currentClaim = null;
         this.data.lastSenderId = null;
         this.data.receiverId = null;
+        this.data.peeked = false;
         this.data.passingChain = [];
         this.data.variant2Player = this.playerIds.length === 2;
 
@@ -214,6 +226,8 @@ export class CockroachGameState {
             this.data.passingChain = [{ senderId, receiverId, claim }];
             this.data.status = GameStatus.CardPassed;
             this.data.currentPlayerId = receiverId;
+            this.data.peeked = false;
+            this.bump();
 
         } else if (this.data.status === GameStatus.CardPassed) {
             if (this.data.variant2Player) {
@@ -224,10 +238,7 @@ export class CockroachGameState {
                 throw new Error('You are not the current receiver');
             }
 
-            const alreadyHeld = this.data.passingChain.some(
-                record => record.senderId === receiverId || record.receiverId === receiverId
-            );
-            if (alreadyHeld) {
+            if (this.has_held(receiverId)) {
                 throw new Error('Cannot pass to someone who has already held the card in this passing chain');
             }
 
@@ -237,10 +248,43 @@ export class CockroachGameState {
             this.data.currentClaim = claim;
             this.data.passingChain.push({ senderId, receiverId, claim });
             this.data.currentPlayerId = receiverId;
+            this.data.peeked = false;
+            this.bump();
 
         } else {
             throw new Error('Cannot pass a card in the current phase');
         }
+    }
+
+    /** Whether a player has sent or received the card in the current passing chain. */
+    private has_held(playerId: string): boolean {
+        return this.data.passingChain.some(
+            record => record.senderId === playerId || record.receiverId === playerId
+        );
+    }
+
+    /**
+     * The receiver looks at the card. This gives up the right to call it: the card must now be
+     * passed on. Recorded here (not in the view) so it survives a refresh.
+     */
+    public peek_card(receiverId: string): void {
+        if (this.data.status !== GameStatus.CardPassed) {
+            throw new Error('No card is currently passed to peek at');
+        }
+
+        if (receiverId !== this.data.receiverId) {
+            throw new Error('You are not the current receiver of the card');
+        }
+
+        if (this.data.variant2Player) {
+            throw new Error('Peeking is not allowed in 2-player mode');
+        }
+
+        if (this.playerIds.every(id => this.has_held(id))) {
+            throw new Error('There is nobody left to pass to, so you must call the card');
+        }
+
+        this.data.peeked = true;
     }
 
     public decide_card(receiverId: string, guess: boolean): void {
@@ -250,6 +294,10 @@ export class CockroachGameState {
 
         if (receiverId !== this.data.receiverId) {
             throw new Error('You are not the current receiver of the card');
+        }
+
+        if (this.data.peeked) {
+            throw new Error('You have peeked at the card, so you must pass it on');
         }
 
         const card = this.data.currentCard;
@@ -283,6 +331,7 @@ export class CockroachGameState {
         // 3. Challenge loser takes the card
         const loserId = guessedCorrectly ? lastSender : receiverId;
 
+        this.bump();
         this.data.resolutionDetails = {
             loserId,
             senderId: lastSender,
@@ -400,6 +449,8 @@ export class CockroachGameState {
                 details.specialSubstitute.push(card);
             }
         }
+
+        this.bump();
 
         // Special cards cannot trigger royal cascade draw since they aren't royal
         // Check game loss conditions

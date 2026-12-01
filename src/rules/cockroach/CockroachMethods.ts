@@ -63,6 +63,12 @@ export const CockroachPassCard = (mp: MPType, clientId: string, receiverId: stri
     syncGameStateToMP(mp, gameState);
 };
 
+export const CockroachPeekCard = (mp: MPType, clientId: string) => {
+    const gameState = getGameState(mp);
+    gameState.peek_card(clientId);
+    syncGameStateToMP(mp, gameState);
+};
+
 export const CockroachDecideCard = (mp: MPType, clientId: string, guess: boolean) => {
     const gameState = getGameState(mp);
     gameState.decide_card(clientId, guess);
