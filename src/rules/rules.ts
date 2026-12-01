@@ -690,6 +690,33 @@ export const MPRULES = {
         minPlayers: 2,
         maxPlayers: 4
     },
+    'chinatown': {
+        description: 'Chinatown - Negotiate, Trade & Build Businesses',
+        mechanics: ['Negotiation', 'Trading', 'Set Collection'],
+        complexity: 'medium',
+        glyph: GAME_ICONS.chinatown,
+        enabled: true,
+        rules: ['lobby', 'gameshell', 'chinatown'],
+        rule: () => import('./chinatown/chinatown').then(m => m.ChinatownRule),
+        icon: '🏮',
+        minPlayers: 3,
+        maxPlayers: 5
+    },
+    'chinatown-debug': {
+        description: 'Chinatown (Debug)',
+        debug: true,
+        rules: ['lobby', 'gameshell', 'chinatown', 'debugger'],
+        rule: () => Promise.all([
+            import('./debugger/debugger'),
+            import('./chinatown/chinatown')
+        ]).then(([dbg, orig]) => dbg.NewDebuggerRule('chinatown', orig.ChinatownRule, {
+            HistoryBufferSize: 10,
+            HistoryInSessionStorage: true
+        })),
+        icon: '🏮',
+        minPlayers: 3,
+        maxPlayers: 5
+    },
     'projectl': {
         description: 'Project L - Polyomino Puzzle Engine Builder',
         mechanics: ['Polyomino', 'Engine Building'],
