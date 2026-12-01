@@ -115,8 +115,8 @@ function getDebugConfigs(): Record<string, any> {
 }
 
 function renderDashboard(configs: Record<string, any>) {
-    // Clear existing body elements safely, leaving script tags intact
-    $('body').children().not('script').remove();
+    // Clear existing body elements safely, leaving script tags, the version bar and the offline banner intact
+    $('body').children().not('script, .debug-version-bar, .mp-pwa-offline').remove();
 
     // Set page background
     $('body').css({
@@ -167,6 +167,7 @@ function renderDashboard(configs: Record<string, any>) {
 
     $container.append($header).append($grid);
     $('body').append($container);
+    $('.debug-version-bar').appendTo('body');
 }
 
 $(() => {

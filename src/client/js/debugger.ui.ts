@@ -39,8 +39,8 @@ export class DebuggerUI {
             'overflow-x': 'hidden'
         });
 
-        // 3. Clear existing elements from the body safely, leaving script tags intact
-        $('body').children().not('script').remove();
+        // 3. Clear existing elements from the body safely, leaving script tags, the version bar and the offline banner intact
+        $('body').children().not('script, .debug-version-bar, .mp-pwa-offline').remove();
 
         // 4. Retrieve state history from sessionStorage to determine player count
         const statesS = sessionStorage.getItem('debuggerGameStates');
@@ -135,6 +135,7 @@ export class DebuggerUI {
 
         $appContainer.append($header).append($mainContent);
         $('body').append($appContainer);
+        $('.debug-version-bar').appendTo('body');
 
         // Core UI States
         let viewMode: 'all' | 'tabs' = 'all';
