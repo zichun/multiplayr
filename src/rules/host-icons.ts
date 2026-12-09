@@ -509,6 +509,16 @@ export const GAME_ICONS: Record<string, IconObject> = {
         S('core', 'circle', 50, 42, 0.56, 0.56),
         CUT('core_hole', 'circle', 50, 42, 0.26, 0.26),
         S('stick', 'rectangle', 50, 90, 0.14, 0.2)
+    ]),
+
+    // Whitehall Mystery - Victorian top hat silhouette
+    whitehall: icon('tophat_badge', [
+        S('crown', 'rectangle', 50, 40, 0.92, 0.96),
+        S('brim', 'circle', 50, 68, 1.72, 0.34),
+        CUT('ribbon', 'rectangle', 50, 55, 0.96, 0.16),
+        CUT('gleam', 'rectangle', 36, 36, 0.11, 0.44),
+        CUT('buckle', 'rectangle', 50, 55, 0.22, 0.22),
+        S('buckle_inner', 'rectangle', 50, 55, 0.1, 0.1)
     ])
 };
 

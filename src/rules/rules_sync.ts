@@ -47,6 +47,7 @@ import { HookyRule } from './hooky/hooky';
 import { CritterKitchenRule } from './critterkitchen/critterkitchen';
 import { DecorumRule } from './decorum/decorum';
 import { HanabiRule } from './hanabi/hanabi';
+import { WhitehallRule } from './whitehall/whitehall';
 
 
 const CoupDebugger = NewDebuggerRule(
@@ -844,6 +845,13 @@ export const MPRULES = {
         icon: '🎆',
         minPlayers: 2,
         maxPlayers: 5
+    },
+    'whitehall': {
+        description: 'Whitehall Mystery - Hidden-Movement Hunt Across Victorian London',
+        rules: ['lobby', 'gameshell', 'whitehall'],
+        rule: WhitehallRule,
+        minPlayers: 2,
+        maxPlayers: 4
     }
 };
 

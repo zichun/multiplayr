@@ -1,0 +1,1071 @@
+/**
+ * whitehall.scss - Flat minimalist Victorian cartography skin (DESIGN_GUIDE §4.1).
+ *
+ * Calm warm-parchment ground, crisp white rounded panels with 1px hairlines,
+ * Scotland Yard midnight-slate house colour, and a full-viewport mobile-first
+ * interactive map stage with floating thumb controls and a compact action dock.
+ * All classes are strictly scoped under `.wh-*`. Supports prefers-reduced-motion.
+ */
+
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap');
+
+$ink: #27222d;
+$muted: #6e6573;
+$line: #e2d7c5;
+$paper: #f6f1e7;
+$panel: #ffffff;
+$soft: #efe8dc;
+$house: #2f3b52;
+$house-dark: #212a3b;
+$jack: #231f2b;
+$discovery: #b92b3a;
+$discovery-soft: #f8d5d8;
+$clue: #e09b14;
+$clue-soft: #fcebc2;
+$water: #cde3e8;
+$water-deep: #2a7899;
+$yellow: #cf9112;
+$yellow-soft: #fae5aa;
+$yellow-ink: #634304;
+$blue: #2a6dad;
+$blue-soft: #cbe0f6;
+$blue-ink: #143c64;
+$red: #c03b38;
+$red-soft: #f6cdca;
+$red-ink: #691b19;
+$good: #2a7f55;
+$good-soft: #d4f0e1;
+$r: 14px;
+$spring: cubic-bezier(.2, .9, .3, 1.25);
+
+// ---------------------------------------------------------------------------
+// Keyframes (entrances never start at opacity: 0 on static UI — DESIGN_GUIDE §6.1)
+// ---------------------------------------------------------------------------
+
+@keyframes wh-rise {
+  0% { transform: translateY(8px); }
+  100% { transform: none; }
+}
+
+@keyframes wh-pop {
+  0% { transform: scale(.65); }
+  70% { transform: scale(1.12); }
+  100% { transform: none; }
+}
+
+@keyframes wh-pulse {
+  0%, 100% { opacity: .45; transform: scale(1); }
+  50% { opacity: .95; transform: scale(1.18); }
+}
+
+@keyframes wh-ripple {
+  0% { r: 10; opacity: .9; stroke-width: 5; }
+  100% { r: 42; opacity: 0; stroke-width: 1; }
+}
+
+@keyframes wh-ping {
+  0%, 100% { stroke-opacity: .85; transform: scale(1); }
+  50% { stroke-opacity: .3; transform: scale(1.25); }
+}
+
+@keyframes wh-bump {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.24); }
+  100% { transform: scale(1); }
+}
+
+@keyframes wh-dash {
+  to { stroke-dashoffset: -28; }
+}
+
+// ---------------------------------------------------------------------------
+// Shared Base & Typography
+// ---------------------------------------------------------------------------
+
+.wh-root,
+.wh-page {
+  font-family: 'Outfit', 'Inter', sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  color: $ink;
+  -webkit-tap-highlight-color: transparent;
+  box-sizing: border-box;
+
+  *, *::before, *::after { box-sizing: border-box; }
+  h2, h3, h4, p { margin: 0; }
+  b { font-weight: 700; }
+}
+
+.wh-page {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wh-panel {
+  background: $panel;
+  border: 1px solid $line;
+  border-radius: $r;
+  padding: 14px;
+}
+
+.wh-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.wh-muted {
+  color: $muted;
+  font-size: 13px;
+}
+
+// ---------------------------------------------------------------------------
+// Buttons & Controls (minimum 44px touch target)
+// ---------------------------------------------------------------------------
+
+.wh-btn {
+  font: 700 14px 'Outfit', 'Inter', sans-serif;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: $soft;
+  color: $ink;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform .14s ease, background .18s ease, box-shadow .18s ease, opacity .18s ease;
+
+  &:hover:not(:disabled) { transform: translateY(-1px); background: #e5dccb; }
+  &:active:not(:disabled) { transform: translateY(1px) scale(.98); }
+  &:focus-visible { outline: 3px solid rgba($clue, .75); outline-offset: 2px; }
+  &:disabled { opacity: .42; cursor: default; }
+
+  &.primary {
+    background: $house;
+    color: #fff;
+    &:hover:not(:disabled) { background: $house-dark; }
+  }
+  &.danger {
+    background: $discovery;
+    color: #fff;
+    &:hover:not(:disabled) { background: #9c222f; }
+  }
+  &.good {
+    background: $good;
+    color: #fff;
+    &:hover:not(:disabled) { background: #216644; }
+  }
+  &.ghost {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px $line;
+    &:hover:not(:disabled) { background: $soft; }
+  }
+  &.compact {
+    min-height: 36px;
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+  &.is-active {
+    background: $house;
+    color: #fff;
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px $clue;
+  }
+}
+
+.wh-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid $line;
+  background: rgba(255, 255, 255, 0.94);
+  color: $ink;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 2px 8px rgba(39, 34, 45, 0.09);
+  transition: transform .14s ease, background .16s ease, box-shadow .16s ease;
+
+  &:hover:not(:disabled) { background: #fff; transform: translateY(-1px); }
+  &:active:not(:disabled) { transform: scale(.94); }
+  &:focus-visible { outline: 3px solid rgba($clue, .8); outline-offset: 2px; }
+  &:disabled { opacity: .4; cursor: default; }
+  &.is-on {
+    background: $house;
+    border-color: $house;
+    color: #fff;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Top Bar (inside gameshell header)
+// ---------------------------------------------------------------------------
+
+.wh-topbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.wh-topbar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.3;
+
+  &.role-jack { background: rgba(185, 43, 58, 0.85); }
+  &.role-inv { background: rgba(42, 109, 173, 0.85); }
+}
+
+// ---------------------------------------------------------------------------
+// Arena Layout (Full-Viewport Mobile-First + Desktop Side-by-Side)
+// ---------------------------------------------------------------------------
+
+.wh-arena {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  align-items: stretch;
+}
+
+.wh-map-col {
+  flex: 1 1 420px;
+  min-width: 0;
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  position: relative;
+}
+
+.wh-side-col {
+  flex: 1 1 280px;
+  max-width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+// When arena has room for side-by-side layout, cap sidebar width cleanly
+@supports (container-type: inline-size) {
+  .wh-arena-wrap {
+    container-type: inline-size;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+
+  @container (min-width: 780px) {
+    .wh-arena {
+      flex-wrap: nowrap;
+    }
+    .wh-side-col {
+      flex: 0 0 320px;
+      max-width: 340px;
+      overflow-y: auto;
+    }
+    .wh-map-col {
+      height: 100%;
+    }
+  }
+
+  @container (max-width: 779px) {
+    .wh-arena {
+      flex-direction: column;
+      flex-wrap: nowrap;
+      height: 100%;
+    }
+    .wh-map-col {
+      flex: 1 1 auto;
+      min-height: 260px;
+    }
+    .wh-side-col {
+      flex: 0 0 auto;
+    }
+    .wh-desktop-only {
+      display: none !important;
+    }
+  }
+
+  @container (max-width: 420px) {
+    .wh-track-bar {
+      padding: 5px 6px;
+    }
+    .wh-track-cells {
+      gap: 1px;
+    }
+    .wh-track-cell {
+      height: 22px;
+      font-size: 9px;
+      letter-spacing: -0.04em;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Move Track Strip (0..15 + Special Movement Tile Slots)
+// ---------------------------------------------------------------------------
+
+.wh-track-bar {
+  background: $panel;
+  border: 1px solid $line;
+  border-radius: 12px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wh-track-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: $muted;
+}
+
+.wh-track-round-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wh-disc-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 800;
+  border: 1.5px dashed #cabaa4;
+  color: $muted;
+  background: $paper;
+
+  &.is-found {
+    border-style: solid;
+    border-color: $discovery;
+    background: $discovery;
+    color: #fff;
+    animation: wh-pop .38s $spring;
+  }
+}
+
+.wh-track-cells {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 2px;
+  align-items: center;
+}
+
+.wh-track-cell {
+  position: relative;
+  height: 24px;
+  border-radius: 6px;
+  background: $paper;
+  border: 1px solid $line;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: $muted;
+  transition: background .2s ease, border-color .2s ease, transform .2s $spring;
+
+  &.is-start {
+    background: $discovery-soft;
+    border-color: rgba($discovery, .45);
+    color: $discovery;
+  }
+  &.is-past {
+    background: $soft;
+    color: $ink;
+  }
+  &.is-danger {
+    border-color: rgba($discovery, .45);
+  }
+  &.is-current {
+    background: $jack;
+    border-color: $jack;
+    color: #fff;
+    transform: scale(1.08);
+    z-index: 2;
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba($jack, .35);
+  }
+  &.has-tile {
+    background: #e1dcf2;
+    border-color: #8b7eb0;
+    color: #2d2440;
+  }
+}
+
+.wh-track-tile-pip {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid #fff;
+
+  &.t-coach { background: #52456e; }
+  &.t-alley { background: #8f5f34; }
+  &.t-boat { background: #2a7899; }
+  &.t-hidden { background: #27222d; }
+}
+
+// ---------------------------------------------------------------------------
+// Interactive Pan/Zoom Map Viewport
+// ---------------------------------------------------------------------------
+
+.wh-map-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 250px;
+  background: $paper;
+  border: 1px solid $line;
+  border-radius: $r;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+
+  &.is-dragging {
+    cursor: grabbing;
+  }
+}
+
+.wh-map-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+// Smooth piece gliding on SVG transform changes
+.wh-pawn-group {
+  transition: transform .38s $spring;
+}
+
+.wh-jack-token {
+  transition: transform .36s $spring;
+}
+
+.wh-node-hit {
+  cursor: pointer;
+}
+
+.wh-pulse-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wh-ping 1.8s ease-in-out infinite;
+}
+
+.wh-preview-path {
+  stroke-dasharray: 8 6;
+  animation: wh-dash 0.7s linear infinite;
+}
+
+.wh-ripple-ring {
+  animation: wh-ripple 0.9s ease-out forwards;
+}
+
+.wh-clue-drop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wh-pop 0.42s $spring;
+}
+
+// Floating HUD overlays inside the map stage
+.wh-map-hud-top {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 96px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 5;
+
+  > * { pointer-events: auto; }
+}
+
+.wh-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid $line;
+  box-shadow: 0 2px 8px rgba(39, 34, 45, 0.08);
+  font-size: 12px;
+  font-weight: 700;
+  color: $ink;
+  max-width: 100%;
+
+  &.is-mine {
+    background: $house;
+    border-color: $house;
+    color: #fff;
+  }
+}
+
+.wh-quad-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid $line;
+  box-shadow: 0 2px 8px rgba(39, 34, 45, 0.08);
+}
+
+.wh-quad-chip {
+  font: 700 12px 'Outfit', 'Inter', sans-serif;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: $muted;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background .16s ease, color .16s ease;
+
+  &:hover { background: $soft; color: $ink; }
+  &.is-picked {
+    background: $discovery-soft;
+    color: $discovery;
+  }
+  &.is-active {
+    background: $house;
+    color: #fff;
+  }
+}
+
+// Right-edge thumb map controls (Fit Macro / Focus / Zoom + / -)
+.wh-map-controls {
+  position: absolute;
+  right: 8px;
+  bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 6;
+}
+
+.wh-zoom-badge {
+  text-align: center;
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: $muted;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid $line;
+  border-radius: 999px;
+  padding: 2px 6px;
+}
+
+// Interactive Minimap PIP (top-right when zoomed in)
+.wh-minimap {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 82px;
+  height: 82px;
+  border-radius: 12px;
+  background: rgba(246, 241, 231, 0.95);
+  border: 1.5px solid $line;
+  box-shadow: 0 3px 12px rgba(39, 34, 45, 0.14);
+  overflow: hidden;
+  cursor: pointer;
+  z-index: 6;
+  transition: transform .18s ease, opacity .2s ease;
+
+  &:hover { transform: scale(1.04); }
+  svg { width: 100%; height: 100%; display: block; }
+}
+
+// Floating Bottom-Left Quick Roster Chips (tap to focus an investigator!)
+.wh-map-focus-strip {
+  position: absolute;
+  left: 8px;
+  bottom: 10px;
+  max-width: calc(100% - 64px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  z-index: 5;
+}
+
+.wh-focus-chip {
+  min-width: 38px;
+  height: 38px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1.5px solid $line;
+  background: rgba(255, 255, 255, 0.94);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font: 700 12px 'Outfit', 'Inter', sans-serif;
+  color: $ink;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(39, 34, 45, 0.08);
+  transition: transform .14s ease, box-shadow .16s ease;
+
+  &:active { transform: scale(.94); }
+  &.is-turn {
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px $clue;
+  }
+  &.c-yellow { border-color: $yellow; background: $yellow-soft; color: $yellow-ink; }
+  &.c-blue { border-color: $blue; background: $blue-soft; color: $blue-ink; }
+  &.c-red { border-color: $red; background: $red-soft; color: $red-ink; }
+  &.c-jack { border-color: $jack; background: $jack; color: #fff; }
+}
+
+// ---------------------------------------------------------------------------
+// Action Dock (Single Stable Control Bar in Thumb Reach)
+// ---------------------------------------------------------------------------
+
+.wh-dock {
+  background: $panel;
+  border: 1px solid $line;
+  border-radius: $r;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  &.is-mine {
+    border-color: rgba($house, .4);
+    box-shadow: 0 0 0 2px rgba($clue, .35);
+  }
+}
+
+.wh-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.wh-dock-prompt {
+  font-size: 13px;
+  font-weight: 600;
+  color: $ink;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wh-dock-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.wh-tile-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wh-tile-btn {
+  font: 700 12px 'Outfit', 'Inter', sans-serif;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 5px 11px;
+  border-radius: 10px;
+  border: 1.5px solid $line;
+  background: $paper;
+  color: $ink;
+  cursor: pointer;
+  transition: transform .14s ease, background .16s ease, box-shadow .16s ease, opacity .16s ease;
+
+  &:hover:not(:disabled) { transform: translateY(-1px); background: $soft; }
+  &:disabled { opacity: .38; cursor: default; }
+  &.is-selected {
+    background: $house;
+    border-color: $house;
+    color: #fff;
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px $clue;
+  }
+}
+
+.wh-tile-count {
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(39, 34, 45, 0.1);
+  font-size: 11px;
+
+  .is-selected & {
+    background: rgba(255, 255, 255, 0.22);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Ticker & Roster
+// ---------------------------------------------------------------------------
+
+.wh-ticker {
+  background: $panel;
+  border: 1px solid $line;
+  border-radius: 12px;
+  padding: 8px 11px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  min-height: 40px;
+
+  &.is-fresh {
+    animation: wh-rise .26s ease-out;
+  }
+  &.is-clue {
+    background: $clue-soft;
+    border-color: rgba($clue, .5);
+  }
+  &.is-discovery {
+    background: $discovery-soft;
+    border-color: rgba($discovery, .45);
+  }
+}
+
+.wh-ticker-text {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.wh-roster {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wh-seat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: $paper;
+  border: 1px solid $line;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background .16s ease, box-shadow .16s ease;
+
+  &:hover { background: $soft; }
+  &.is-active {
+    background: #fff;
+    border-color: $house;
+    box-shadow: 0 0 0 2px rgba($clue, .5);
+  }
+}
+
+.wh-seat-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wh-role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+
+  &.c-jack { background: $jack; color: #fff; }
+  &.c-yellow { background: $yellow-soft; color: $yellow-ink; }
+  &.c-blue { background: $blue-soft; color: $blue-ink; }
+  &.c-red { background: $red-soft; color: $red-ink; }
+}
+
+// ---------------------------------------------------------------------------
+// Lobby & Options
+// ---------------------------------------------------------------------------
+
+.wh-hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 14px 10px 6px;
+}
+
+.wh-hero-badge {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid $line;
+  background: $panel;
+
+  &.is-jack {
+    width: 64px;
+    height: 64px;
+    border-radius: 20px;
+    background: $jack;
+    border-color: $jack;
+    color: #fff;
+  }
+  &.c-yellow { background: $yellow-soft; border-color: rgba($yellow, .45); color: $yellow-ink; }
+  &.c-blue { background: $blue-soft; border-color: rgba($blue, .45); color: $blue-ink; }
+  &.c-red { background: $red-soft; border-color: rgba($red, .45); color: $red-ink; }
+}
+
+.wh-lobby-note {
+  text-align: center;
+  font-size: 14px;
+  color: $muted;
+}
+
+.wh-role-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wh-role-pick {
+  flex: 1 1 130px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1.5px solid $line;
+  background: $paper;
+  color: $ink;
+  font: 600 13px 'Outfit', 'Inter', sans-serif;
+  cursor: pointer;
+  transition: background .15s ease, box-shadow .15s ease;
+
+  &:disabled { cursor: default; }
+  &.is-selected {
+    background: $panel;
+    border-color: $jack;
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px $clue;
+  }
+}
+
+.wh-options-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wh-option-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid $line;
+  background: $paper;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  font: 500 13px 'Outfit', 'Inter', sans-serif;
+  color: $ink;
+  transition: background .15s ease, border-color .15s ease;
+
+  &:disabled { cursor: default; opacity: .85; }
+  &.is-on {
+    background: $panel;
+    border-color: $house;
+  }
+}
+
+.wh-option-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.wh-option-tag {
+  font-size: 11px;
+  font-weight: 700;
+  color: $muted;
+}
+
+.wh-toggle-pill {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 22px;
+  border-radius: 999px;
+  background: #d8cebe;
+  position: relative;
+  margin-top: 2px;
+  transition: background .18s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform .18s $spring;
+  }
+
+  .is-on & {
+    background: $house;
+    &::after { transform: translateX(12px); }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Game Over Banner & Case File (Log / Sheet / Rules)
+// ---------------------------------------------------------------------------
+
+.wh-gameover-card {
+  background: $panel;
+  border: 1.5px solid $house;
+  border-radius: $r;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: wh-rise .3s ease-out;
+
+  &.is-jack-win {
+    border-color: $discovery;
+    background: #fff7f7;
+  }
+  &.is-inv-win {
+    border-color: $good;
+    background: #f3fbf7;
+  }
+}
+
+.wh-gameover-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  h3 { font-size: 18px; font-weight: 800; }
+}
+
+.wh-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wh-log-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: $paper;
+  border: 1px solid $line;
+  font-size: 13px;
+}
+
+.wh-log-meta {
+  font-size: 11px;
+  font-weight: 700;
+  color: $muted;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.wh-sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+  gap: 5px;
+}
+
+.wh-sheet-cell {
+  padding: 5px 4px;
+  border-radius: 8px;
+  background: $paper;
+  border: 1px solid $line;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+
+  small { display: block; font-size: 10px; color: $muted; }
+  b { font-size: 14px; }
+  &.is-disc { background: $discovery-soft; border-color: rgba($discovery, .45); color: $discovery; }
+}
+
+.wh-rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wh-rule-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: $paper;
+  border: 1px solid $line;
+}
+
+// ---------------------------------------------------------------------------
+// Reduced Motion (DESIGN_GUIDE §6.1)
+// ---------------------------------------------------------------------------
+
+@media (prefers-reduced-motion: reduce) {
+  .wh-root *, .wh-root *::before, .wh-root *::after,
+  .wh-page *, .wh-page *::before, .wh-page *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1097,6 +1097,31 @@ export const MPRULES = {
         icon: '🎆',
         minPlayers: 2,
         maxPlayers: 5
+    },
+    'whitehall': {
+        description: 'Whitehall Mystery - Hidden-Movement Hunt Across Victorian London',
+        mechanics: ['Hidden Movement', 'Deduction', 'One vs Many'],
+        complexity: 'medium',
+        glyph: GAME_ICONS.whitehall,
+        enabled: true,
+        rules: ['lobby', 'gameshell', 'whitehall'],
+        rule: () => import('./whitehall/whitehall').then(m => m.WhitehallRule),
+        minPlayers: 2,
+        maxPlayers: 4
+    },
+    'whitehall-debug': {
+        description: 'Whitehall Mystery (Debug)',
+        debug: true,
+        rules: ['lobby', 'gameshell', 'whitehall', 'debugger'],
+        rule: () => Promise.all([
+            import('./debugger/debugger'),
+            import('./whitehall/whitehall')
+        ]).then(([dbg, orig]) => dbg.NewDebuggerRule('whitehall', orig.WhitehallRule, {
+            HistoryBufferSize: 10,
+            HistoryInSessionStorage: true
+        })),
+        minPlayers: 2,
+        maxPlayers: 4
     }
 };
 
