@@ -593,7 +593,7 @@ export function yearNextStep(y: YearCard, progress: number, photos: number): str
 // Nightfall: Campsites and Instant Actions
 // ---------------------------------------------------------------------------
 
-/** One action a Campsite or a Nightfall Park offers. Wildlife may stand in for any token turned in. */
+/** One action a Campsite or a Nightfall Park offers. Wildlife may stand in for a token turned in, unless it buys Wildlife. */
 export type NfAction =
     /** Turn in one `pay` to gain `gain`, up to `times` times. */
     | { kind: 'TRADE'; pay: Sym; gain: Bag; times: number }
@@ -684,6 +684,11 @@ export const NIGHTFALL_WILDLIFE = 4;
 
 export function campsideFor(tile: CampsiteTile, season: number): CampsiteSide {
     return tile.sides.find(s => s.seasons.includes(season)) || tile.sides[0];
+}
+
+/** Trading a Wildlife for a Wildlife is pointless, so it is never offered. */
+export function wildCanPay(a: NfAction): boolean {
+    return a.kind === 'PHOTO' || (a.kind === 'TRADE' && !a.gain.WILDLIFE);
 }
 
 /** Plain-language action text, for sheets, the detail popup and the rules tab. */

@@ -843,6 +843,7 @@ $deal-time: 400ms;
     gap: 8px;
     p { margin: 2px 0 0; font-size: 13px; color: $muted; line-height: 1.25; }
 }
+.pk-sheet-links { display: flex; flex-shrink: 0; gap: 12px; }
 .pk-row {
     display: flex;
     gap: 8px;

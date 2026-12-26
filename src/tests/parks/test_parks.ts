@@ -101,7 +101,7 @@ function answerPrompt(gs: ParksGameState, state: { s: number }): void {
         LOOKOUT: () => ({ choice: pick(p.options, state) }),
         CANTEEN_CHOICE: () => ({ choice: pick(p.options, state) }),
         RIVER: () => ({ slot: pick(p.slots, state) }),
-        PAY: () => (p.optional && rnd(state) < 0.3 ? { skip: true } : { pay: pickBag(me.tokens, p.count, state) }),
+        PAY: () => (p.optional && rnd(state) < 0.3 ? { skip: true } : { pay: pickBag(p.purpose === 'WILD' ? { ...me.tokens, WILDLIFE: 0 } : me.tokens, p.count, state) }),
         EXCHANGE: () => {
             for (let tries = 0; tries < 60; tries++) {
                 const held = TOKENS.reduce((n, t) => n + me.tokens[t], 0);
@@ -154,7 +154,17 @@ function answerPrompt(gs: ParksGameState, state: { s: number }): void {
         PARKWAY: () => ({ slot: pick(p.slots, state) }),
         SUMMIT: () => ({ token: pick(p.tokens, state) })
     };
+    if (v.canUndo && rnd(state) < 0.1) { gs.respond(owner, { back: true }); return; }
+    const before = JSON.stringify(gs.get_data());
     gs.respond(owner, answers[p.kind]());
+    // backing out of any answer leaves no trace, and the same answer can then be given
+    const d = gs.get_data();
+    if (d.undo && JSON.stringify(d.undo) === before) {
+        const after = JSON.stringify(d);
+        gs.respond(owner, { back: true });
+        assert.equal(JSON.stringify({ ...gs.get_data() }), before, `${p.kind}: Back restores the state`);
+        Object.assign(gs.get_data(), JSON.parse(after));
+    }
 }
 
 function playTurn(gs: ParksGameState, state: { s: number }): void {
@@ -825,6 +835,80 @@ describe('Parks', () => {
     });
 
     // ======================================================================
+    describe('Type A: stepping back', () => {
+        const vista = () => {
+            const t = table(['a', 'b'], ['VISTA', 'FOREST', 'MOUNTAIN', 'VALLEY', 'OCEAN', 'LODGE']);
+            give(t.d, 'a', { FOREST: 1, WATER: 2 });
+            return t;
+        };
+
+        it('Photo or Canteen: Back returns to the choice, then to the Trail', () => {
+            const { gs } = vista();
+            gs.move_to_site('a', 0, 1);
+            gs.respond('a', { choice: 'PHOTO' });
+            assert.equal(gs.get_prompt()!.kind, 'PAY');
+            assert.throws(() => gs.respond('b', { back: true }), /another player/);
+            gs.respond('a', { back: true });
+            assert.equal(gs.get_prompt()!.kind, 'VISTA');
+            gs.respond('a', { back: true });
+            assert.equal(gs.get_prompt(), null);
+            assert.equal(gs.get_current(), 'a');
+            assert.equal(gs.get_data().players.a.hikers[0], 0);
+        });
+
+        it('no way back once a hidden card is seen, or the turn has passed', () => {
+            const { gs, d } = vista();
+            d.weather[0] = 'WATER';
+            d.supply.WATER -= 1;
+            gs.move_to_site('a', 0, 1);
+            gs.respond('a', { skip: true });
+            gs.respond('a', { choice: 'CANTEEN' });
+            assert.equal(gs.get_prompt()!.kind, 'CANTEEN', 'the drawn Canteen can be filled');
+            assert.equal(gs.view_for('a').canUndo, false);
+            assert.throws(() => gs.respond('a', { back: true }), /no longer/);
+            gs.respond('a', { skip: true });
+            assert.equal(gs.get_current(), 'b');
+            assert.ok(!gs.get_data().undo);
+        });
+
+        for (const [id, kind] of [['canteen_exchange_1', 'EXCHANGE'], ['canteen_wild_or_reserve_1', 'CANTEEN_CHOICE'], ['canteen_forest_photo_1', 'NF_PAY']]) {
+            it(`passing up the reward (${kind}) takes the Water back out of the Canteen`, () => {
+                const { gs, d } = table(['a', 'b'], ['OCEAN', 'FOREST', 'MOUNTAIN', 'VALLEY', 'VISTA', 'LODGE']);
+                give(d, 'a', { FOREST: 2 });
+                d.players.a.canteens = [{ id, filled: false }];
+                gs.move_to_site('a', 0, 1);
+                gs.respond('a', { index: 0 });
+                assert.equal(gs.get_prompt()!.kind, kind);
+                gs.respond('a', { skip: true });
+                assert.equal(gs.get_prompt()!.kind, 'CANTEEN');
+                const a = gs.get_data().players.a;
+                assert.equal(a.tokens.WATER, 2);
+                assert.equal(a.canteens[0].filled, false);
+                gs.respond('a', { skip: true });
+                assert.equal(gs.get_current(), 'b');
+            });
+        }
+
+        it('a Campsite choice can be taken back', () => {
+            const gs = new ParksGameState(['a', 'b']);
+            gs.start_game({ seed: 7, firstGame: true, nightfall: true });
+            const d = gs.get_data();
+            const nf = d.nightfall!;
+            d.trail = ['FOREST', 'MOUNTAIN', 'VALLEY', 'OCEAN', 'VISTA', 'RIVER'];
+            d.current = 'a';
+            nf.camps = d.trail.map((_, i) => i === 1);
+            nf.campsites = [{ tile: 'harvest', taken: false }];
+            give(d, 'a', { MOUNTAIN: 1 });
+            gs.move_to_site('a', 0, 2);
+            gs.respond('a', { choice: 0 });
+            assert.equal(gs.get_prompt()!.kind, 'NF_PAY');
+            gs.respond('a', { back: true });
+            assert.equal(gs.get_prompt()!.kind, 'CAMP');
+            assert.equal(gs.get_data().nightfall!.campsites[0].taken, false);
+        });
+    });
+
+    // ======================================================================
     describe('Type A: token limit', () => {
         it('discards down to 12 at the end of your own turn', () => {
             const { gs, d } = table();
@@ -844,8 +928,36 @@ describe('Parks', () => {
             d.players.a.canteens = [{ id: 'canteen_exchange_1', filled: false }];
             gs.move_to_site('a', 0, 1);
             gs.respond('a', { index: 0 });
-            gs.respond('a', { skip: true });
+            gs.respond('a', { pay: { SUNSHINE: 1 }, gain: { FOREST: 1 } });
             assert.equal(gs.get_prompt(), null, 'twelve in hand, no discard');
+        });
+
+        it('the Wildlife Site takes any token but Wildlife', () => {
+            const { gs, d } = table(['a', 'b'], ['WILDLIFE', 'FOREST', 'MOUNTAIN', 'VALLEY', 'VISTA', 'LODGE']);
+            give(d, 'a', { WILDLIFE: 2 });
+            assert.equal(gs.moveOptions('a').hikers[0].sites[1].ok, false, 'nothing to pay with');
+            give(d, 'a', { FOREST: 1, WATER: 1 });
+            gs.move_to_site('a', 0, 1);
+            assert.throws(() => gs.respond('a', { pay: { WILDLIFE: 1 } }), /can’t pay for Wildlife/);
+            gs.respond('a', { pay: { FOREST: 1 } });
+            assert.equal(gs.get_data().players.a.tokens.WILDLIFE, 3);
+        });
+
+        it('Water from Campfire Gear can fill a Canteen before the discard', () => {
+            const { gs, d } = table(['a', 'b'], ['FOREST', 'OCEAN', 'MOUNTAIN', 'VALLEY', 'VISTA', 'LODGE']);
+            give(d, 'a', { FOREST: 12 });
+            d.players.a.gear = ['wl_water_pail_1'];
+            d.players.a.canteens = [{ id: 'canteen_water2_1', filled: false }, { id: 'canteen_sunshine_1', filled: false }];
+            d.players.b.hikers = [1, 0];
+            gs.move_to_site('a', 0, 1);
+            let p = gs.get_prompt()!;
+            assert.ok(p.kind === 'CANTEEN' && p.free, 'the Water Pail');
+            gs.respond('a', { index: 0 });
+            p = gs.get_prompt()!;
+            assert.ok(p.kind === 'CANTEEN' && !p.free, 'its 2 Water can be poured');
+            gs.respond('a', { skip: true });
+            p = gs.get_prompt()!;
+            assert.ok(p.kind === 'DISCARD' && p.count === 3, 'asked once, then the limit');
         });
     });
 
@@ -1357,6 +1469,42 @@ describe('Parks', () => {
             assert.equal(d.players.a.tokens.WATER, 2, 'one poured, one gained');
             assert.equal(d.players.a.canteens[0].filled, false);
             assert.equal(gs.get_prompt()!.kind, 'CANTEEN', 'only the gained Water may fill a Canteen');
+        });
+
+        it('Animal Tracks: Wildlife can’t be turned in for Wildlife', () => {
+            const { gs, d, nf } = nfTable();
+            nf.camps[1] = true;
+            nf.campsites = [{ tile: 'tracks', taken: false }];
+            assert.equal(d.players.a.tokens.WILDLIFE, 1);
+            assert.ok(!gs.campOptions('a').some(o => o.spot === 0), 'only a Wildlife in hand: not on offer');
+            give(d, 'a', { WATER: 2 });
+            gs.move_to_site('a', 0, 2);
+            gs.respond('a', { choice: 0 });
+            assert.deepEqual(gs.view_for('a').prompt.tokens, ['WATER']);
+            assert.throws(() => gs.respond('a', { token: 'WILDLIFE' }), /can’t be turned in/);
+            gs.respond('a', { token: 'WATER' });
+            assert.equal(gs.get_data().players.a.tokens.WILDLIFE, 2);
+        });
+
+        it('Spring over the token limit: every Canteen decision comes before the discard', () => {
+            const { gs, d, nf } = nfTable();
+            d.season = 3;
+            nf.camps[1] = true;
+            nf.campsites = [{ tile: 'spring', taken: false }];
+            give(d, 'a', { FOREST: 11 });
+            d.players.a.canteens = ['canteen_water2_1', 'canteen_sunshine_1', 'canteen_mountain_1'].map(id => ({ id, filled: true }));
+            d.supply.WATER -= 3;
+            gs.move_to_site('a', 0, 2);
+            gs.respond('a', { choice: 0 });
+            // 11 Forest, 3 poured, 1 gained: over the limit, but nothing is discarded yet
+            assert.equal(gs.get_prompt()!.kind, 'CANTEEN');
+            gs.respond('a', { index: 0 });
+            assert.equal(gs.get_prompt()!.kind, 'CANTEEN', 'the 2 Water it gave can be poured too');
+            gs.respond('a', { index: 1 });
+            assert.equal(gs.get_prompt()!.kind, 'CANTEEN');
+            gs.respond('a', { index: 2 });
+            const p = gs.get_prompt()!;
+            assert.ok(p.kind === 'DISCARD' && p.count === 6, '11 Forest, 3 Water, 2 Sunshine, 1 Mountain, the starting Wildlife');
         });
 
         it('the brown square takes any tokens and discounts never cut it', () => {

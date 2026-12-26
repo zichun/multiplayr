@@ -18,7 +18,7 @@ import {
     CANTEEN_CARDS, CANTEEN_BY_ID, GEAR_CARDS, GEAR_BY_ID, GearCard, SEASON_CARDS, SEASON_BY_ID, SeasonCard,
     YEAR_CARDS, YEAR_BY_ID, YearCard, YearTier, EVENT_CARDS, EVENT_BY_ID, EventOp, EVENT_OP_TEXT, TOKEN_NAME,
     MIN_PLAYERS, MAX_PLAYERS, Need, NIGHTFALL_PARK_CARDS, NIGHTFALL_YEAR_CARDS, NfAction, CAMPSITE_TILES, CAMPSITE_BY_ID,
-    CAMPSITE_BOARD_ACTION, campsideFor, yearRatePoints, YEAR_DRAW_COST, GEAR_REFRESH_COST, NIGHTFALL_WILDLIFE,
+    CAMPSITE_BOARD_ACTION, campsideFor, wildCanPay, yearRatePoints, YEAR_DRAW_COST, GEAR_REFRESH_COST, NIGHTFALL_WILDLIFE,
     NfModules, nfModulesOf, nfAny, NF_ALL,
     WL_GEAR_CARDS, WL_CANTEEN_CARDS, WL_SEASON_CARDS, WL_SITES, WlModules, wlModulesOf, wlAny, CanteenEffect
 } from './ParksData';
@@ -40,15 +40,16 @@ export const AREAS: Area[] = ['RESERVE', 'GEAR', 'VISIT'];
 export type PayPurpose = 'VISTA' | 'LENS' | 'CAMERA' | 'WILD' | 'SNAP';
 export type ReserveSource = 0 | 1 | 2 | 'DECK';
 
+/** `fill` marks a decision that is a just-filled Canteen's reward: passing it up empties the Canteen again. */
 export type Prompt =
     | { kind: 'CANTEEN'; playerId: string; free: boolean }
     | { kind: 'SITE_GAIN'; playerId: string; site: SiteId }
     | { kind: 'VISTA'; playerId: string }
     | { kind: 'LOOKOUT'; playerId: string }
-    | { kind: 'CANTEEN_CHOICE'; playerId: string }
+    | { kind: 'CANTEEN_CHOICE'; playerId: string; fill?: boolean }
     | { kind: 'RIVER'; playerId: string }
     | { kind: 'PAY'; playerId: string; count: number; purpose: PayPurpose; optional: boolean }
-    | { kind: 'EXCHANGE'; playerId: string; optional: boolean }
+    | { kind: 'EXCHANGE'; playerId: string; optional: boolean; fill?: boolean }
     | { kind: 'RESERVE'; playerId: string }
     | { kind: 'VISIT'; playerId: string; extra: boolean }
     | { kind: 'BUY'; playerId: string; discount: number }
@@ -56,7 +57,7 @@ export type Prompt =
     // Nightfall
     /** slot 0: a Park's Instant Action, which can be passed up */
     | { kind: 'CAMP'; playerId: string; slot: number }
-    | { kind: 'NF_PAY'; playerId: string; action: NfAction; left: number; optional: boolean }
+    | { kind: 'NF_PAY'; playerId: string; action: NfAction; left: number; optional: boolean; fill?: boolean }
     | { kind: 'NF_SWAP'; playerId: string }
     | { kind: 'NF_GEAR_PICK'; playerId: string; fresh?: boolean }
     | { kind: 'NF_YEAR_RETURN'; playerId: string; drawn: string[] }
@@ -80,7 +81,7 @@ type Task =
     | { t: 'PROMPT'; prompt: Prompt }
     | { t: 'PARK_PASS' }
     /** A Campsite's action must be taken; a Park's or Gear's may be passed up. */
-    | { t: 'NF_ACTION'; action: NfAction; source: 'CAMP' | 'PARK' | 'GEAR' }
+    | { t: 'NF_ACTION'; action: NfAction; source: NfSource }
     | { t: 'TURN_END' }
     | { t: 'SEASON_FINISH' }
     /** Runs `task` only if its decision is still possible by the time it comes up. */
@@ -181,6 +182,8 @@ export interface LogEntry {
     closed?: boolean;
 }
 
+type NfSource = 'CAMP' | 'PARK' | 'GEAR' | 'CANTEEN';
+
 export interface GameStateData {
     phase: Phase;
     rng: number;
@@ -212,6 +215,8 @@ export interface GameStateData {
     wildlife?: WildlifeState | null;
     tasks: Task[];
     prompt: Prompt | null;
+    /** The state one step back, while the pending decision can still be backed out of. Steps nest. */
+    undo?: GameStateData | null;
     turn: { water: number; declined: boolean; seasonFired: boolean };
     moveId: number;
     log: LogEntry[];
@@ -936,7 +941,7 @@ export class ParksGameState {
             case 'VISTA':
                 return d.canteenDeck.length > 0 || (d.photos > 0 && bagTotal(held) >= this.photoCost(playerId));
             case 'WILDLIFE':
-                return bagTotal(held) >= 1 && d.supply.WILDLIFE >= 1;
+                return this.canPayForWild(held);
             case 'LODGE':
                 return this.canExchange(held);
             case 'LOOKOUT':
@@ -1142,7 +1147,7 @@ export class ParksGameState {
     /** A required payment with only one token type held has nothing to decide. */
     private askPay(playerId: string, count: number, purpose: PayPurpose, optional: boolean): void {
         const tokens = this.data.players[playerId].tokens;
-        const types = TOKENS.filter(t => tokens[t] > 0);
+        const types = (purpose === 'WILD' ? SYMS as Token[] : TOKENS).filter(t => tokens[t] > 0);
         if (!optional && types.length === 1 && tokens[types[0]] >= count) {
             this.applyPay(playerId, { [types[0]]: count }, purpose);
             return;
@@ -1150,7 +1155,13 @@ export class ParksGameState {
         this.ask({ kind: 'PAY', playerId, count, purpose, optional });
     }
 
+    /** Wildlife never pays for Wildlife. */
+    private canPayForWild(held: Record<Token, number>): boolean {
+        return this.data.supply.WILDLIFE > 0 && SYMS.some(t => held[t] > 0);
+    }
+
     private applyPay(playerId: string, pay: Bag, purpose: PayPurpose): void {
+        if (purpose === 'WILD' && pay.WILDLIFE) throw new Error('Wildlife can’t pay for Wildlife');
         const d = this.data;
         this.spend(playerId, pay);
         switch (purpose) {
@@ -1194,25 +1205,25 @@ export class ParksGameState {
         c.filled = true;
         const eff = this.season().effect;
         if (eff.kind === 'ON_FILL') this.gainSeasonBonus(playerId, eff.bonus);
-        this.resolveCanteen(playerId, CANTEEN_BY_ID[c.id].effect);
+        this.resolveCanteen(playerId, CANTEEN_BY_ID[c.id].effect, true);
     }
 
-    private resolveCanteen(playerId: string, effect: CanteenEffect): void {
+    private resolveCanteen(playerId: string, effect: CanteenEffect, fill: boolean): void {
         const p = this.data.players[playerId];
         switch (effect) {
             case 'FOREST': this.gainLogged(playerId, { FOREST: 1 }, 'gained 1 Forest from a Canteen'); break;
             case 'MOUNTAIN': this.gainLogged(playerId, { MOUNTAIN: 1 }, 'gained 1 Mountain from a Canteen'); break;
             case 'SUNSHINE': this.gainLogged(playerId, { SUNSHINE: 2 }, 'gained 2 Sunshine from a Canteen'); break;
             case 'EXCHANGE':
-                if (this.canExchange(p.tokens)) this.ask({ kind: 'EXCHANGE', playerId, optional: true });
+                if (this.canExchange(p.tokens)) this.ask({ kind: 'EXCHANGE', playerId, optional: true, fill });
                 break;
             case 'WILD_OR_RESERVE':
-                if (this.canteenChoices(playerId).length > 0) this.ask({ kind: 'CANTEEN_CHOICE', playerId });
+                if (this.canteenChoices(playerId).length > 0) this.ask({ kind: 'CANTEEN_CHOICE', playerId, fill });
                 break;
             case 'MOUNTAIN_PHOTO':
             case 'FOREST_PHOTO': {
                 const action: NfAction = { kind: 'PHOTO', pay: effect === 'MOUNTAIN_PHOTO' ? 'MOUNTAIN' : 'FOREST', times: 1, exact: true };
-                if (this.nfLegal(playerId, action, p.tokens)) this.push({ t: 'NF_ACTION', action, source: 'GEAR' });
+                if (this.nfLegal(playerId, action, p.tokens)) this.push({ t: 'NF_ACTION', action, source: fill ? 'CANTEEN' : 'GEAR' });
                 break;
             }
             case 'SUN_WATER': this.gainLogged(playerId, { SUNSHINE: 1, WATER: 1 }, 'gained 1 Sunshine and 1 Water from a Canteen'); break;
@@ -1222,13 +1233,18 @@ export class ParksGameState {
 
     public canteenChoices(playerId: string): ('WILD' | 'RESERVE')[] {
         const out: ('WILD' | 'RESERVE')[] = [];
-        if (bagTotal(this.data.players[playerId].tokens) >= 1 && this.data.supply.WILDLIFE >= 1) out.push('WILD');
+        if (this.canPayForWild(this.data.players[playerId].tokens)) out.push('WILD');
         if (this.canReserve()) out.push('RESERVE');
         return out;
     }
 
     public canteenWater(playerId: string): number {
         return Math.min(this.data.turn.water, this.data.players[playerId].tokens.WATER);
+    }
+
+    /** Water gained this turn, somewhere to pour it, and the player hasn't said no to it. */
+    private canFillCanteen(playerId: string): boolean {
+        return !this.data.turn.declined && this.canteenWater(playerId) > 0 && this.unfilledCanteens(playerId).length > 0;
     }
 
     private unfilledCanteens(playerId: string): number[] {
@@ -1423,13 +1439,10 @@ export class ParksGameState {
         switch (task.t) {
             case 'SITE': return this.execSite(pid, task.site, task.direct);
             case 'TRIGGERS': return this.execTriggers(pid, task.site);
-            case 'WINDOW': {
+            case 'WINDOW':
                 if (task.fresh) d.turn.declined = false;
-                if (!d.turn.declined && this.canteenWater(pid) > 0 && this.unfilledCanteens(pid).length > 0) {
-                    this.ask({ kind: 'CANTEEN', playerId: pid, free: false });
-                }
+                if (this.canFillCanteen(pid)) this.ask({ kind: 'CANTEEN', playerId: pid, free: false });
                 return;
-            }
             case 'AREA': return this.execArea(pid, task.area, task.discount);
             case 'PROMPT': return this.ask(task.prompt);
             case 'PARK_PASS': {
@@ -1453,7 +1466,7 @@ export class ParksGameState {
         switch (pr.kind) {
             case 'CANTEEN': return this.unfilledCanteens(pr.playerId).length > 0 && d.supply.WATER > 0;
             case 'PAY':
-                if (pr.purpose === 'WILD') return bagTotal(p.tokens) >= pr.count && d.supply.WILDLIFE > 0;
+                if (pr.purpose === 'WILD') return this.canPayForWild(p.tokens);
                 return bagTotal(p.tokens) >= pr.count && d.photos > 0;
             case 'SHUTTER': return d.photos > 0 && p.tokens.WILDLIFE > 0;
             default: return true;
@@ -1482,7 +1495,7 @@ export class ParksGameState {
                 return;
             }
             case 'WILDLIFE':
-                if (bagTotal(p.tokens) >= 1 && d.supply.WILDLIFE >= 1) this.askPay(pid, 1, 'WILD', false);
+                if (this.canPayForWild(p.tokens)) this.askPay(pid, 1, 'WILD', false);
                 return;
             case 'LODGE':
                 if (this.canExchange(p.tokens)) this.ask({ kind: 'EXCHANGE', playerId: pid, optional: false });
@@ -1532,7 +1545,7 @@ export class ParksGameState {
         const c = this.data.players[pid].canteens[index];
         if (!c || !c.filled) throw new Error('Choose one of your filled Canteens');
         this.logResult(pid, 'drank from a Canteen at the Lake', 'reused', [{ kind: 'canteen', id: c.id, filled: true }]);
-        this.resolveCanteen(pid, CANTEEN_BY_ID[c.id].effect);
+        this.resolveCanteen(pid, CANTEEN_BY_ID[c.id].effect, false);
     }
 
     private parkwayTo(pid: string, slot: number): void {
@@ -1620,8 +1633,15 @@ export class ParksGameState {
         }
     }
 
+    /** The token limit only applies here, once every other decision of the turn is made. */
     private execTurnEnd(pid: string): void {
         const p = this.data.players[pid];
+        // Water that arrived after the last Canteen window, e.g. from Campfire Gear
+        if (this.canFillCanteen(pid)) {
+            this.push({ t: 'TURN_END' });
+            this.ask({ kind: 'CANTEEN', playerId: pid, free: false });
+            return;
+        }
         const over = bagTotal(p.tokens) - TOKEN_LIMIT;
         if (over > 0) {
             this.push({ t: 'TURN_END' });
@@ -1682,14 +1702,33 @@ export class ParksGameState {
     }
 
     /** All-or-nothing: an illegal answer must leave a half-run turn untouched. */
-    private atomic(fn: () => void): void {
-        const snapshot = JSON.parse(JSON.stringify(this.data));
+    private atomic(playerId: string, fn: () => void): void {
+        const snapshot: GameStateData = JSON.parse(JSON.stringify(this.data));
         try {
             fn();
         } catch (e) {
             Object.assign(this.data, snapshot);
             throw e;
         }
+        this.data.undo = this.canStepBack(playerId, snapshot) ? snapshot : null;
+    }
+
+    /** Only while the same player is still deciding, and only if no hidden card has come to light. */
+    private canStepBack(playerId: string, before: GameStateData): boolean {
+        const d = this.data;
+        const hidden = (x: GameStateData) => JSON.stringify([
+            x.rng, x.parksDeck, x.gearDeck, x.canteenDeck, x.seasonDeck, x.advancedPile,
+            x.nightfall && x.nightfall.yearDeck, x.solo && x.solo.eventDeck
+        ]);
+        return !!d.prompt && d.prompt.playerId === playerId && d.current === before.current && d.season === before.season
+            && hidden(d) === hidden(before);
+    }
+
+    private stepBack(): void {
+        const before = this.data.undo;
+        if (!before) throw new Error('This can no longer be undone');
+        this.data.undo = null;
+        Object.assign(this.data, before);
     }
 
     private assertTurn(playerId: string): void {
@@ -1701,7 +1740,7 @@ export class ParksGameState {
 
     /** Move a Hiker to a Site, by slot number. */
     public move_to_site(playerId: string, hiker: number, slot: number): void {
-        this.atomic(() => this.moveToSite(playerId, hiker, slot));
+        this.atomic(playerId, () => this.moveToSite(playerId, hiker, slot));
     }
 
     private moveToSite(playerId: string, hiker: number, slot: number): void {
@@ -1750,7 +1789,7 @@ export class ParksGameState {
 
     /** Move a Hiker to Trail End and take one of its three actions. */
     public move_to_end(playerId: string, hiker: number, area: Area): void {
-        this.atomic(() => this.moveToEnd(playerId, hiker, area));
+        this.atomic(playerId, () => this.moveToEnd(playerId, hiker, area));
     }
 
     private moveToEnd(playerId: string, hiker: number, area: Area): void {
@@ -1796,7 +1835,7 @@ export class ParksGameState {
 
     /** Tent: stay put, spend the Campfire, take the current Site's action again. */
     public tent_revisit(playerId: string, hiker: number): void {
-        this.atomic(() => this.tentRevisit(playerId, hiker));
+        this.atomic(playerId, () => this.tentRevisit(playerId, hiker));
     }
 
     private tentRevisit(playerId: string, hiker: number): void {
@@ -1818,9 +1857,15 @@ export class ParksGameState {
         this.run();
     }
 
-    /** The answer to the pending prompt. `answer` is shaped by the prompt's kind. */
+    /** The answer to the pending prompt. `answer` is shaped by the prompt's kind; `{ back: true }` undoes the last step. */
     public respond(playerId: string, answer: any): void {
-        this.atomic(() => this.answerPrompt(playerId, answer || {}));
+        const a = answer || {};
+        const prompt = this.data.prompt;
+        if (prompt && prompt.playerId === playerId) {
+            const unfill = a.skip === true && 'fill' in prompt && prompt.fill && this.data.undo;
+            if (a.back === true || unfill) return this.stepBack();
+        }
+        this.atomic(playerId, () => this.answerPrompt(playerId, a));
     }
 
     private answerPrompt(playerId: string, a: any): void {
@@ -2033,7 +2078,8 @@ export class ParksGameState {
     public nfPayTokens(playerId: string, a: NfAction): Token[] {
         if (a.kind !== 'TRADE' && a.kind !== 'PHOTO') return [];
         const held = this.data.players[playerId].tokens;
-        const ok: Token[] = a.kind === 'PHOTO' && !a.exact && this.hasCamera(playerId) ? TOKENS : [a.pay, 'WILDLIFE'];
+        const ok: Token[] = a.kind === 'PHOTO' && !a.exact && this.hasCamera(playerId) ? TOKENS
+            : wildCanPay(a) ? [a.pay, 'WILDLIFE'] : [a.pay];
         return ok.filter(t => held[t] > 0);
     }
 
@@ -2049,7 +2095,7 @@ export class ParksGameState {
         const p = d.players[playerId];
         const nf = this.nf();
         switch (a.kind) {
-            case 'TRADE': return (held[a.pay] > 0 || held.WILDLIFE > 0) && TOKENS.some(t => (a.gain[t] || 0) > 0 && d.supply[t] > 0);
+            case 'TRADE': return (held[a.pay] > 0 || (wildCanPay(a) && held.WILDLIFE > 0)) && TOKENS.some(t => (a.gain[t] || 0) > 0 && d.supply[t] > 0);
             case 'PHOTO': return d.photos > 0 && (this.hasCamera(playerId) && !a.exact ? bagTotal(held) > 0 : held[a.pay] > 0 || held.WILDLIFE > 0);
             case 'GAIN': return true;
             case 'RESERVE': return this.canReserve();
@@ -2121,14 +2167,14 @@ export class ParksGameState {
         this.logResult(playerId, `paid ${bagText(bag)} and ${text}`, 'paid', [{ kind: 'bag', bag }]);
     }
 
-    private execNf(pid: string, a: NfAction, source: 'CAMP' | 'PARK' | 'GEAR'): void {
+    private execNf(pid: string, a: NfAction, source: NfSource): void {
         const d = this.data;
         const p = d.players[pid];
         switch (a.kind) {
             case 'TRADE':
             case 'PHOTO':
                 // a Campsite chosen must be used at least once; a Park's action may be passed up
-                if (this.nfLegal(pid, a, p.tokens)) this.ask({ kind: 'NF_PAY', playerId: pid, action: a, left: a.times, optional: source !== 'CAMP' });
+                if (this.nfLegal(pid, a, p.tokens)) this.ask({ kind: 'NF_PAY', playerId: pid, action: a, left: a.times, optional: source !== 'CAMP', fill: source === 'CANTEEN' });
                 return;
             case 'GAIN':
                 this.gainLogged(pid, a.gain, `gained ${bagText(a.gain)}`, [logIcon('bolt')]);
@@ -2612,6 +2658,7 @@ export class ParksGameState {
             waitingOn: d.prompt ? d.prompt.playerId : d.current,
             moves: isTurn ? this.moveOptions(viewer) : null,
             prompt: this.promptView(viewer),
+            canUndo: !!d.undo && !!d.prompt && d.prompt.playerId === viewer,
             photoCost: this.photoCost(viewer),
             log: d.log.slice(-30),
             scores: d.scores,

@@ -19,7 +19,7 @@ import { ExpressiveIcon } from '../../../client/lib/card-renderer/IconEngine';
 import {
     Token, TOKENS, TOKEN_NAME, Bag, SYMS, PARK_BY_ID, GEAR_BY_ID, CANTEEN_BY_ID, CANTEEN_TEXT, SEASON_BY_ID,
     YEAR_BY_ID, SITES, SiteId, EVENT_BY_ID, EVENT_OP_TEXT, MIN_PLAYERS, MAX_PLAYERS, TOKEN_LIMIT, gearText, soloRating,
-    yearDescription, yearNextStep, NfAction, CAMPSITE_BY_ID, campsideFor, nfActionText, CAMPSITE_BOARD_ACTION,
+    yearDescription, yearNextStep, NfAction, CAMPSITE_BY_ID, campsideFor, nfActionText, wildCanPay, CAMPSITE_BOARD_ACTION,
     NfModules, NF_MODULES, nfModulesOf, nfAny, nfFull, WlModules, WL_MODULES, wlModulesOf, wlAny, wlFull
 } from '../ParksData';
 import {
@@ -231,7 +231,12 @@ interface SheetProps {
     onHide: () => void;
 }
 
-const Sheet: React.FC<{ title: string; sub?: React.ReactNode; onHide?: () => void; children: React.ReactNode }> = ({ title, sub, onHide, children }) => (
+/** Steps back to the previous choice; null when the engine can't undo it. */
+const BackContext = React.createContext<(() => void) | null>(null);
+
+const Sheet: React.FC<{ title: string; sub?: React.ReactNode; onHide?: () => void; children: React.ReactNode }> = ({ title, sub, onHide, children }) => {
+    const onBack = React.useContext(BackContext);
+    return (
     <div className="pk-sheet-backdrop">
         <div className="pk-sheet">
             <div className="pk-sheet-head">
@@ -239,12 +244,16 @@ const Sheet: React.FC<{ title: string; sub?: React.ReactNode; onHide?: () => voi
                     <h4>{title}</h4>
                     {sub && <p>{sub}</p>}
                 </div>
-                {onHide && <button type="button" className="pk-link" onClick={onHide}>View board</button>}
+                <div className="pk-sheet-links">
+                    {onBack && <button type="button" className="pk-link" onClick={onBack}>Back</button>}
+                    {onHide && <button type="button" className="pk-link" onClick={onHide}>View board</button>}
+                </div>
             </div>
             {children}
         </div>
     </div>
-);
+    );
+};
 
 const Choice: React.FC<{ onClick?: () => void; disabled?: boolean; children: React.ReactNode }> = ({ onClick, disabled, children }) => (
     <button type="button" className="pk-choice" disabled={disabled} onClick={onClick}>{children}</button>
@@ -317,6 +326,9 @@ const LookoutSheet: React.FC<SheetProps> = ({ game, respond, onHide }) => (
     </Sheet>
 );
 
+/** Passing up the reward of a Canteen just filled takes its Water back. */
+const UNFILL = 'Don’t use this Canteen';
+
 const CanteenChoiceSheet: React.FC<SheetProps> = ({ game, respond, onHide }) => (
     <Sheet title="Canteen reward" onHide={onHide}>
         <div className="pk-choices">
@@ -327,7 +339,7 @@ const CanteenChoiceSheet: React.FC<SheetProps> = ({ game, respond, onHide }) => 
                 <Choice onClick={() => respond({ choice: 'RESERVE' })}><Icon id="park_glyph" size={34} /><span>Reserve a Park</span></Choice>
             )}
         </div>
-        <div className="pk-actions"><SkipButton onClick={() => respond({ skip: true })} /></div>
+        <div className="pk-actions"><SkipButton label={game.prompt.fill ? UNFILL : 'Skip'} onClick={() => respond({ skip: true })} /></div>
     </Sheet>
 );
 
@@ -352,7 +364,7 @@ const PAY_TITLE: Record<string, string> = {
 };
 const PAY_SUB: Record<string, string> = {
     VISTA: 'You also take the Camera.', LENS: 'Your lens is ready. The Camera stays where it is.',
-    CAMERA: 'As Camera holder you may take one Photo for 1 token.', WILD: 'Any token will do.',
+    CAMERA: 'As Camera holder you may take one Photo for 1 token.', WILD: 'Any token but Wildlife.',
     SNAP: 'Season of Connecting: you joined your own Hiker, so a Photo costs just 1 token.'
 };
 
@@ -361,7 +373,7 @@ const PaySheet: React.FC<SheetProps> = ({ game, me, respond, onHide }) => {
     const [pay, setPay] = React.useState<Bag>({});
     return (
         <Sheet title={PAY_TITLE[p.purpose]} sub={`${PAY_SUB[p.purpose]} Choose ${p.count} token${p.count === 1 ? '' : 's'}.`} onHide={onHide}>
-            <TokenPicker held={me.tokens} value={pay} limit={p.count} onChange={setPay} />
+            <TokenPicker held={me.tokens} value={pay} limit={p.count} onChange={setPay} tokens={p.purpose === 'WILD' ? SYMS : TOKENS} />
             <div className="pk-actions">
                 {p.optional && <SkipButton label="No thanks" onClick={() => respond({ skip: true })} />}
                 <button type="button" className="pk-btn primary" disabled={bagSize(pay) !== p.count} onClick={() => respond({ pay })}>Pay</button>
@@ -395,7 +407,7 @@ const ExchangeSheet: React.FC<SheetProps> = ({ game, me, respond, onHide }) => {
             <label className="pk-label">Take</label>
             <TokenPicker held={game.supply} value={gain} limit={count} onChange={cleanGain} tokens={offered} disabled={disabled} />
             <div className="pk-actions">
-                {p.optional && <SkipButton onClick={() => respond({ skip: true })} />}
+                {p.optional && <SkipButton label={p.fill ? UNFILL : 'Skip'} onClick={() => respond({ skip: true })} />}
                 <button type="button" className="pk-btn primary" disabled={count === 0 || bagSize(gain) !== count} onClick={() => respond({ pay, gain })}>Trade</button>
             </div>
         </Sheet>
@@ -554,7 +566,7 @@ const NfPaySheet: React.FC<SheetProps> = ({ game, respond, onHide }) => {
     const times = a.kind === 'TRADE' || a.kind === 'PHOTO' ? a.times : 1;
     const again = p.left < times;
     return (
-        <Sheet title={a.kind === 'PHOTO' ? 'Take a Photo' : 'Trade'} sub={`${nfActionText(a)}${again ? ` ${p.left} more allowed.` : ''} Wildlife can stand in for any token.`} onHide={onHide}>
+        <Sheet title={a.kind === 'PHOTO' ? 'Take a Photo' : 'Trade'} sub={`${nfActionText(a)}${again ? ` ${p.left} more allowed.` : ''}${wildCanPay(a) ? ' Wildlife can stand in for any token.' : ''}`} onHide={onHide}>
             <div className="pk-choices">
                 {p.tokens.map((t: Token) => (
                     <Choice key={t} onClick={() => respond({ token: t })}>
@@ -563,7 +575,7 @@ const NfPaySheet: React.FC<SheetProps> = ({ game, respond, onHide }) => {
                     </Choice>
                 ))}
             </div>
-            {p.optional && <div className="pk-actions"><SkipButton label={again ? 'Done' : 'Skip'} onClick={() => respond({ skip: true })} /></div>}
+            {p.optional && <div className="pk-actions"><SkipButton label={p.fill ? UNFILL : again ? 'Done' : 'Skip'} onClick={() => respond({ skip: true })} /></div>}
         </Sheet>
     );
 };
@@ -1376,6 +1388,7 @@ export class ParksMainPage extends React.Component<ParksProps, MainState> {
         this.setState({ detail: null });
         this.mp().pickYear(id);
     };
+    private stepBack = () => this.respond({ back: true });
     private hideSheet = () => this.setState({ sheetHidden: true });
 
     private defaultHiker(moves: MoveOptions | null): number | null {
@@ -1549,7 +1562,7 @@ export class ParksMainPage extends React.Component<ParksProps, MainState> {
                     <TurnOrder game={game} names={p.playerNames} accents={p.playerAccents} icons={p.playerIcons} />
                     <Journal game={game} accents={p.playerAccents} icons={p.playerIcons} onDetail={this.showDetail} />
                 </div>
-                {this.renderSheet(me)}
+                <BackContext.Provider value={game.canUndo ? this.stepBack : null}>{this.renderSheet(me)}</BackContext.Provider>
                 {this.renderSeasonIntro()}
                 {this.state.detail && <DetailSheet detail={this.state.detail} onClose={() => this.setState({ detail: null })} onPickYear={this.pickYear} />}
             </div>
