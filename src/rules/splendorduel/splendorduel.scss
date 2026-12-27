@@ -1,553 +1,962 @@
 /**
- * splendorduel.scss - Stylings for Splendor Duel in Multiplayr
+ * splendorduel.scss — Flat minimalist skin for Splendor Duel (DESIGN_GUIDE §4.1).
+ *
+ * White rounded panels with 1px hairline borders, soft lavender-stone board
+ * surface, vibrant gem coins and pastel jewel cards, amethyst as the house
+ * colour, selection as rings without layout shift. Motion: taken tokens and
+ * bought/reserved cards fly toward whoever took them, replenished tokens
+ * ripple in along the spiral, replacement cards turn over cleanly, stats bump.
+ * Entrances never start at opacity 0 (DESIGN_GUIDE §6.1). All classes are
+ * strictly scoped under `.sd-*` and all motion is disabled under
+ * `prefers-reduced-motion: reduce`.
  */
 
-.splendor-board-layout {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap');
+
+$ink: #2b2440;
+$muted: #766e8f;
+$line: #e4dff0;
+$line-soft: #eeeaf6;
+$panel: #ffffff;
+$soft: #f5f2fb;
+$board-bg: #f1eef7;
+$cell-bg: #e5e1ee;
+$house: #6c5ce7;
+$house-dark: #5645cf;
+$gold: #e8b322;
+$gold-ink: #6e4e00;
+$good: #25a56b;
+$good-dark: #1d8a58;
+$danger: #d63d48;
+$amber-bg: #fef3d6;
+$amber-ink: #7a5600;
+$r: 16px;
+$spring: cubic-bezier(.2, .9, .3, 1.3);
+
+// ---------------------------------------------------------------------------
+// Keyframes (entrances never start invisible — DESIGN_GUIDE §6.1)
+// ---------------------------------------------------------------------------
+
+@keyframes sd-rise {
+  0% { transform: translateY(8px); }
+  100% { transform: none; }
+}
+
+@keyframes sd-bump {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.3); }
+  100% { transform: scale(1); }
+}
+
+@keyframes sd-token-drop {
+  0% { transform: translateY(-16px) scale(.72); }
+  65% { transform: translateY(2px) scale(1.06); }
+  100% { transform: none; }
+}
+
+@keyframes sd-token-leave-up {
+  0% { transform: none; opacity: 1; }
+  100% { transform: translateY(-54px) scale(.55); opacity: 0; }
+}
+
+@keyframes sd-token-leave-down {
+  0% { transform: none; opacity: 1; }
+  100% { transform: translateY(54px) scale(.55); opacity: 0; }
+}
+
+@keyframes sd-card-flip-in {
+  0% { transform: perspective(500px) rotateY(72deg) scale(.94); }
+  100% { transform: perspective(500px) rotateY(0) scale(1); }
+}
+
+@keyframes sd-card-leave-up {
+  0% { transform: none; opacity: 1; }
+  100% { transform: translateY(-76px) scale(.72) rotate(-5deg); opacity: 0; }
+}
+
+@keyframes sd-card-leave-down {
+  0% { transform: none; opacity: 1; }
+  100% { transform: translateY(76px) scale(.72) rotate(5deg); opacity: 0; }
+}
+
+@keyframes sd-deal {
+  0% { transform: translateY(-14px) rotate(-3deg); }
+  100% { transform: none; }
+}
+
+@keyframes sd-blink {
+  0%, 80%, 100% { opacity: .25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-2px); }
+}
+
+@keyframes sd-pulse-green {
+  0%, 100% { box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px rgba($good, .85); }
+  50% { box-shadow: 0 0 0 2px #ffffff, 0 0 0 6px rgba($good, .35); }
+}
+
+@keyframes sd-pulse-gold {
+  0%, 100% { box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px rgba($gold, .9); }
+  50% { box-shadow: 0 0 0 2px #ffffff, 0 0 0 6px rgba($gold, .35); }
+}
+
+@keyframes sd-pulse-ring {
+  0%, 100% { box-shadow: inset 0 0 0 3px $good, 0 0 0 0 rgba($good, .45); }
+  50% { box-shadow: inset 0 0 0 3px $good, 0 0 0 6px rgba($good, 0); }
+}
+
+@keyframes sd-confetti-fall {
+  0% { transform: translate3d(0, -16px, 0) rotate(0deg); opacity: 1; }
+  100% { transform: translate3d(var(--dx, 24px), 100vh, 0) rotate(540deg); opacity: 0; }
+}
+
+// ---------------------------------------------------------------------------
+// Top bar (lives inside gameshell header)
+// ---------------------------------------------------------------------------
+
+.sd-topbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: 'Outfit', 'Inter', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sd-topbar-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+
+  b {
+    display: inline-block;
+    animation: sd-bump .35s ease;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Shared base & primitives
+// ---------------------------------------------------------------------------
+
+.sd-page {
+  font-family: 'Outfit', 'Inter', sans-serif;
+  font-size: 15px;
+  line-height: 1.4;
+  color: $ink;
   width: 100%;
-  max-width: 1200px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 10px;
-  font-family: 'Outfit', 'Inter', sans-serif;
-  color: #2b2440;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  -webkit-tap-highlight-color: transparent;
+
+  *, *::before, *::after { box-sizing: border-box; }
+  h2, h3, p { margin: 0; }
+  h2 { font-size: 22px; font-weight: 800; line-height: 1.2; }
+  h3 {
+    font-size: 16px;
+    font-weight: 800;
+    color: $ink;
+    small { font-weight: 600; color: $muted; }
+  }
+  b, strong { font-weight: 700; }
 }
 
-// Banners — flat, soft-tinted panels
-.brutalist-banner {
-  border: none;
-  border-radius: 12px;
-  box-shadow: none;
-  padding: 14px 16px;
+.sd-panel {
+  background: $panel;
+  border: 1px solid $line;
+  border-radius: $r;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sd-muted { color: $muted; font-size: 14px; }
+.sd-small { font-size: 13px; }
+
+.sd-eyebrow {
+  font-size: 12px;
   font-weight: 700;
-  text-align: center;
-  text-transform: uppercase;
-  font-size: 1.05em;
-  margin-bottom: 10px;
-  transition: all 0.2s;
-
-  &.ability-banner {
-    background-color: #ede7fb; // soft violet
-    color: #4530a3;
-  }
-
-  &.royal-banner {
-    background-color: #fbeec2; // soft gold
-    color: #7a5a00;
-  }
-
-  &.discard-banner {
-    background-color: #fde3e3; // soft red
-    color: #a32d2d;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    align-items: center;
-  }
-
-  &.stuck-banner {
-    background-color: #ffe8cf; // soft orange
-    color: #9a4a00;
-  }
-
-  .steal-buttons-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    justify-content: center;
-    margin-top: 10px;
-  }
-
-  .discard-selection-area {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    width: 100%;
-    align-items: center;
-
-    .hand-selection {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      justify-content: center;
-    }
-
-    .discard-summary {
-      background-color: #ffffff;
-      color: #2b2440;
-      border: 1px solid #f0d5d5;
-      border-radius: 10px;
-      padding: 10px 15px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 8px;
-      width: 100%;
-      max-width: 400px;
-    }
-
-    .discard-bag-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px;
-      min-height: 32px;
-      justify-content: center;
-
-      .discard-token-badge {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 30px;
-        height: 30px;
-        cursor: pointer;
-        transition: transform 0.1s;
-
-        .mp-icon {
-          width: 30px;
-          height: 30px;
-        }
-
-        &:hover {
-          transform: scale(1.12);
-        }
-      }
-    }
-  }
-
-  // Flat discard choice buttons (coin + counts); selected gets an accent ring
-  .discard-choice-btn {
-    .mp-icon {
-      width: 1.3em;
-      height: 1.3em;
-    }
-
-    &.is-selected {
-      background-color: #efe9fb;
-      box-shadow: inset 0 0 0 2px #6c5ce7;
-      color: #3f2fa3;
-    }
-  }
+  color: $muted;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
-// Split Columns
-.arena-split-columns {
-  display: flex;
+.sd-coins {
+  display: inline-flex;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 20px;
-  width: 100%;
+  gap: 3px;
+  vertical-align: middle;
+}
 
-  & > div {
-    flex: 1 1 450px;
-    min-width: 0;
+.sd-bump {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  animation: sd-bump .35s ease;
+}
+
+.sd-dots {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: $muted;
+    animation: sd-blink 1.2s ease-in-out infinite;
+    &:nth-child(2) { animation-delay: .15s; }
+    &:nth-child(3) { animation-delay: .3s; }
   }
 }
 
-// Left Column (Board & Dashboards)
-.left-game-column {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-// Right Column (Pyramid & Tableaus)
-.right-game-column {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-// Shared inline vector-icon glyph (default size; overridden per context)
-.mp-icon {
+.sd-btn {
+  font: 700 14px 'Outfit', 'Inter', sans-serif;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 auto;
-  vertical-align: middle;
-  width: 1.2em;
-  height: 1.2em;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: $soft;
+  color: $ink;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform .15s, background-color .18s, box-shadow .18s, opacity .18s;
 
-  .expressive-vector-icon {
-    width: 100%;
-    height: 100%;
-    display: block;
+  &:hover:not(:disabled) { transform: translateY(-1px); background: #eae4f7; }
+  &:active:not(:disabled) { transform: translateY(1px) scale(.98); }
+  &:focus-visible { outline: 3px solid rgba($gold, .75); outline-offset: 2px; }
+  &:disabled { opacity: .42; cursor: default; }
+
+  &.sd-btn-primary {
+    background: $house;
+    color: #ffffff;
+    &:hover:not(:disabled) { background: $house-dark; }
+  }
+
+  &.sd-btn-amber {
+    background: $amber-bg;
+    color: $amber-ink;
+    box-shadow: inset 0 0 0 1.5px rgba($gold, .7);
+    &:hover:not(:disabled) { background: #fce8b5; }
+  }
+
+  &.sd-btn-soft {
+    background: $soft;
+    color: $ink;
+    &.is-picked {
+      background: #e9e2fb;
+      box-shadow: inset 0 0 0 2px $house;
+      color: $house-dark;
+    }
+  }
+
+  &.sd-btn-ghost {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px $line;
+    &:hover:not(:disabled) { background: $soft; }
+  }
+
+  &.sd-btn-sm { min-height: 38px; padding: 6px 13px; font-size: 13px; }
+  &.sd-btn-xs { min-height: 34px; padding: 4px 10px; font-size: 12px; }
+  &.sd-btn-block { width: 100%; }
+}
+
+.sd-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+
+// ---------------------------------------------------------------------------
+// Lobby
+// ---------------------------------------------------------------------------
+
+.sd-lobby {
+  max-width: 620px;
+  align-items: stretch;
+}
+
+.sd-lobby-hero {
+  background: $panel;
+  border: 1px solid $line;
+  border-radius: $r;
+  padding: 20px 18px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.sd-hero-gems {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sd-hero-gem {
+  display: inline-flex;
+  animation: sd-rise .35s $spring backwards;
+}
+
+.sd-lobby-roster {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.sd-roster-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: $panel;
+  border: 1px solid $line;
+  border-radius: 999px;
+  padding: 5px 14px 5px 6px;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.sd-lobby-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  font-size: 14px;
+  color: $muted;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: $soft;
+
+  &.is-warn {
+    background: $amber-bg;
+    color: $amber-ink;
+    font-weight: 600;
   }
 }
 
-// Player Panels — flat, minimalist (matches the cards / board)
-.player-panel {
-  border: 1px solid #e3ddee;
+.sd-waiting-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: $amber-bg;
+  color: $amber-ink;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+// ---------------------------------------------------------------------------
+// Move ticker & structured move lines
+// ---------------------------------------------------------------------------
+
+.sd-ticker {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: $panel;
+  border: 1px solid $line;
+  border-left: 4px solid var(--acc, #{$house});
+  font-size: 14px;
+  animation: sd-rise .28s ease;
+}
+
+.sd-move-line {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  line-height: 1.35;
+}
+
+.sd-move-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sd-move-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px 2px 6px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: $soft;
+  color: $ink;
+
+  &.c-blue { background: #e4f2f8; color: #12333f; }
+  &.c-red { background: #fdeaea; color: #4a1414; }
+  &.c-green { background: #e6f7f0; color: #0f3b2a; }
+  &.c-white { background: #eef1f5; color: #2b3340; }
+  &.c-black { background: #f0eafa; color: #2c1a45; }
+  &.c-gold { background: #faf1d6; color: $gold-ink; }
+}
+
+.sd-move-chip-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.sd-move-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+
+  &.warn { background: $amber-bg; color: $amber-ink; }
+  &.info { background: #e4e9fc; color: #2d3e7a; }
+  &.good { background: #e2f6ec; color: #14633e; }
+  &.gold { background: #faf1d6; color: $gold-ink; }
+}
+
+// ---------------------------------------------------------------------------
+// Banners (special phases)
+// ---------------------------------------------------------------------------
+
+.sd-banner {
   border-radius: 14px;
-  box-shadow: none;
-  padding: 14px 16px;
-  background-color: #ffffff;
+  padding: 12px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  animation: sd-rise .26s ease;
+
+  &.is-column { flex-direction: column; gap: 10px; }
+  &.is-ability { background: #ede7fb; color: #3c298f; }
+  &.is-royal { background: $amber-bg; color: $amber-ink; }
+  &.is-discard { background: #fde6e6; color: #8c2020; }
+  &.is-stuck { background: #ffeed8; color: #8a4300; }
+}
+
+.sd-banner-lead {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.sd-discard-tray {
+  background: #ffffff;
+  border: 1px solid #f2cfd1;
+  border-radius: 12px;
+  padding: 10px 14px;
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.sd-discard-picked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
+}
+
+.sd-discard-chip {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 2px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: inline-flex;
+  transition: transform .12s;
+  &:hover { transform: scale(1.12); }
+}
+
+// ---------------------------------------------------------------------------
+// Arena layout (container-aware wrapping — DESIGN_GUIDE §8.4)
+// ---------------------------------------------------------------------------
+
+.sd-split-columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-start;
+  width: 100%;
+}
+
+.sd-col-left {
+  flex: 1 1 360px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
 
-  &.active-player-panel {
-    border-color: #c9bce6;
-  }
+.sd-col-right {
+  flex: 1.25 1 420px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 
-  // Small full-width caption above the token / bonus groups
-  .panel-group-label {
-    flex: 1 0 100%;
-    font-size: 0.68em;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: #8a86a0;
-    margin: 2px 0 -2px;
+// ---------------------------------------------------------------------------
+// Player cards (You & Opponent)
+// ---------------------------------------------------------------------------
 
-    em {
-      font-style: normal;
-      font-weight: 600;
-      text-transform: none;
-      letter-spacing: 0;
-      color: #a7a3b6;
-    }
-  }
+.sd-player-card {
+  border-left: 5px solid var(--acc, #{$house});
+  transition: box-shadow .22s ease;
 
-  .panel-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    font-weight: 800;
-    font-size: 1.1em;
-    border-bottom: 1px solid #ece8f2;
-    padding-bottom: 10px;
-
-    .panel-name {
-      color: #2b2440;
-    }
-
-    .turn-indicator {
-      background-color: #6c5ce7;
-      color: #ffffff;
-      padding: 3px 10px;
-      font-size: 0.7em;
-      border-radius: 999px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-
-    .panel-badges {
-      display: flex;
-      gap: 6px;
-
-      .badge {
-        border: none;
-        border-radius: 8px;
-        padding: 4px 10px;
-        font-size: 0.85em;
-        font-weight: 800;
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-
-        .mp-icon { width: 1.4em; height: 1.4em; }
-
-        &.prestige-badge { background-color: #fbedc6; color: #7a5a00; }
-        &.crown-badge { background-color: #ffe2cb; color: #8a4712; }
-        &.privilege-badge { background-color: #e2e7fb; color: #303f78; }
-      }
-    }
-  }
-
-  .panel-tokens {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-
-    .token-count {
-      border: 1px solid #ece8f2;
-      border-radius: 10px;
-      padding: 4px 10px;
-      font-size: 0.9em;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      background-color: #f7f6fb;
-      color: #2b2440;
-
-      .mp-icon { width: 1.35em; height: 1.35em; }
-
-      &.reserved-count {
-        background-color: #f1eafa;
-        border-color: #e0d3f2;
-        color: #5b3c8a;
-      }
-    }
-  }
-
-  .panel-bonuses {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-
-    // Permanent gem bonuses read as a distinct "card-granted" category (violet, gem-on-white icon)
-    .bonus-icon-badge {
-      border: 1px solid #d9cdf2;
-      border-radius: 999px;
-      padding: 3px 11px 3px 6px;
-      font-size: 0.9em;
-      font-weight: 800;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      background-color: #efe9fb;
-      color: #4a3aa0;
-
-      .mp-icon { width: 1.5em; height: 1.5em; }
-    }
+  &.is-acting {
+    box-shadow: 0 0 0 2px var(--acc, #{$house});
   }
 }
 
-// Board controls — flat
-.board-header-controls {
+.sd-player-head {
   display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid $line-soft;
+}
+
+.sd-player-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sd-turn-pill {
+  background: $house;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+
+.sd-badge-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sd-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+
+  &.sd-badge-prestige { background: #fbf0cd; color: $gold-ink; }
+  &.sd-badge-crown { background: #ffe4ce; color: #8a4712; }
+  &.sd-badge-privilege { background: #e3e8fb; color: #2f3f7a; }
+  &.sd-badge-reserved { background: #f0e8fb; color: #5b3c8a; }
+  &.sd-badge-cards { background: #eff1f5; color: #4a5568; }
+}
+
+.sd-player-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sd-token-cap {
+  font-style: normal;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: $muted;
+  &.is-over { color: $danger; }
+}
+
+.sd-single-progress {
+  font-style: normal;
+  font-weight: 600;
+  color: $house;
+}
+
+.sd-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.sd-token-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px 3px 5px;
+  border-radius: 999px;
+  background: $soft;
+  border: 1px solid $line-soft;
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+
+  &.is-zero {
+    opacity: .45;
+  }
+}
+
+.sd-bonus-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px 3px 5px;
+  border-radius: 999px;
+  background: #efe9fb;
+  border: 1px solid #d9cdf2;
+  color: #4a3aa0;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+// ---------------------------------------------------------------------------
+// Shared pool controls & 5x5 Board
+// ---------------------------------------------------------------------------
+
+.sd-board-controls {
+  flex-direction: row;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  border: 1px solid #e3ddee;
-  border-radius: 12px;
-  background-color: #ffffff;
-  padding: 12px 14px;
-  font-weight: 700;
-  color: #2b2440;
-  box-shadow: none;
+  padding: 10px 14px;
+}
 
-  .board-actions {
-    display: flex;
-    gap: 8px;
+.sd-pool-stats {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.sd-pool-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: $muted;
+  b { color: $ink; font-weight: 800; }
+}
+
+.sd-pool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sd-board-panel {
+  background: $board-bg;
+  border-color: #dcd6ea;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+}
+
+.sd-grid-5x5 {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 9px;
+  width: 100%;
+  max-width: 400px;
+  aspect-ratio: 1 / 1;
+}
+
+.sd-board-cell {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  border-radius: 12px;
+  background: $cell-bg;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1 / 1;
+  min-width: 44px;
+  min-height: 44px;
+  cursor: pointer;
+  transition: transform .15s $spring, background-color .15s, box-shadow .15s, opacity .18s;
+
+  &:hover:not(:disabled) {
+    background: #dad5e7;
+    transform: translateY(-1px);
+  }
+  &:active:not(:disabled) { transform: scale(.95); }
+  &:focus-visible { outline: 3px solid rgba($gold, .8); outline-offset: 2px; }
+  &:disabled { cursor: default; }
+
+  &.is-dimmed { opacity: .32; }
+
+  &.is-selected {
+    background: #f5eccf;
+    box-shadow: 0 0 0 2px #ffffff, 0 0 0 5px $gold;
+    transform: scale(1.04);
+    z-index: 2;
+  }
+
+  &.is-gold-selected {
+    background: #f9efc8;
+    box-shadow: 0 0 0 2px #ffffff, 0 0 0 5px $gold;
+    transform: scale(1.05);
+    z-index: 2;
+  }
+
+  &.is-matching {
+    animation: sd-pulse-ring 1.4s ease-in-out infinite;
+    z-index: 2;
   }
 }
 
-// Reminder hints: which token-takes hand a scroll to the opponent
-.board-rule-hints {
+.sd-board-token {
+  width: 82%;
+  height: 82%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  &.is-dropped {
+    animation: sd-token-drop .38s $spring backwards;
+  }
+}
+
+.sd-board-token-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.sd-token-ghost {
+  position: absolute;
+  inset: 9%;
+  pointer-events: none;
+  z-index: 5;
+  display: inline-flex;
+
+  &.up { animation: sd-token-leave-up .36s ease-in forwards; }
+  &.down { animation: sd-token-leave-down .36s ease-in forwards; }
+}
+
+// Action bar under the 5x5 board
+.sd-action-bar {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: $panel;
+  border: 1px solid $line;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+  text-align: center;
+
+  &.is-column { flex-direction: column; }
+  &.is-active { border-color: rgba($house, .35); }
+  &.is-waiting { background: rgba($panel, .72); color: $muted; }
+}
+
+.sd-action-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sd-action-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.sd-action-copy { font-weight: 600; color: $amber-ink; }
+.sd-action-err { color: $danger; font-weight: 700; font-size: 13px; }
+
+.sd-turn-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: $good;
+  flex: 0 0 auto;
+}
+
+.sd-rule-hints {
+  width: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 18px;
-  margin-top: -8px;
-  padding: 8px 14px;
-  background-color: #f7f2fe;
-  border: 1px dashed #e0d3f2;
+  justify-content: center;
+  gap: 6px 14px;
+  padding: 6px 10px;
   border-radius: 10px;
-  font-size: 0.8em;
-  font-weight: 700;
-  color: #5b3c8a;
-
-  .hint-lead {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: #4a3aa0;
-  }
-
-  .hint-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .hint-coins {
-    display: inline-flex;
-    gap: 2px;
-  }
-
-  .mp-icon {
-    width: 1.4em;
-    height: 1.4em;
-  }
+  background: rgba($panel, .65);
+  font-size: 12px;
+  font-weight: 600;
+  color: $muted;
 }
 
-// 5x5 Board Grid — flat, minimalist, light (matches the cards)
-.board-container {
-  border: 1px solid #dcd7e6;
-  border-radius: 16px;
-  box-shadow: none;
-  background-color: #f1eef7; // Soft light panel (no black backdrop)
-  padding: 18px;
-  display: flex;
-  flex-direction: column;
+.sd-hint-lead,
+.sd-hint-item {
+  display: inline-flex;
   align-items: center;
-  gap: 15px;
+  gap: 5px;
+}
 
-  .action-helper-text {
-    color: #3a2f5c;
-    font-weight: 800;
-    text-transform: uppercase;
-    font-size: 0.9em;
-    text-align: center;
-  }
+// ---------------------------------------------------------------------------
+// Jewel Card Pyramid, Deck Slots, Royals & Reserved
+// ---------------------------------------------------------------------------
 
-  .grid-5x5 {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    grid-gap: 12px;
-    width: 100%;
-    max-width: 420px;
-    aspect-ratio: 1 / 1;
-  }
+.sd-pyramid-panel {
+  gap: 10px;
+}
 
-  .board-cell {
-    border: none;
-    border-radius: 12px;
-    background-color: #e5e1ee; // Recessed light slot
-    position: relative;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    aspect-ratio: 1 / 1;
-    transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
-    min-width: 44px;
-    min-height: 44px;
+.sd-pyramid-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  overflow-x: auto;
+  padding: 10px 8px 12px;
+  justify-content: safe flex-start;
 
-    &:hover {
-      background-color: #dcd7e8;
-      transform: translateY(-1px);
-    }
+  &::-webkit-scrollbar { height: 6px; }
+  &::-webkit-scrollbar-thumb { background: #cfc7de; border-radius: 3px; }
+}
 
-    &:active {
-      transform: translateY(1px);
-    }
+.sd-pyramid-cards {
+  display: flex;
+  gap: 10px;
+  flex: 1 0 auto;
+}
 
-    &.cell-selected {
-      background-color: #efe7cf;
-      box-shadow: inset 0 0 0 3px #eab308; // gold ring, no layout shift
-      transform: scale(1.04);
-      z-index: 2;
-    }
+.sd-pyramid-slot {
+  position: relative;
+  width: 115px;
+  height: 155px;
+  flex: 0 0 auto;
+}
 
-    &.gold-selected {
-      background-color: #f6edcf;
-      box-shadow: inset 0 0 0 3px #f2b705;
-      transform: scale(1.04);
-      z-index: 2;
-    }
-
-    &.matching-highlight {
-      box-shadow: inset 0 0 0 3px #2eb87a;
-      animation: pulse-ring 1.5s infinite alternate;
-    }
-
-    .board-gem-token {
-      width: 84%;
-      height: 84%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      // Flat coin icon fills this — no border, no shadow
-    }
-
-    .coords-debug {
-      display: none; // hide coordinate debug strings, keeping neat and tidy
-    }
-  }
-
-  .board-selection-execution {
-    width: 100%;
-    display: flex;
-    justify-content: center;
-    margin-top: 10px;
-
-    .execution-panel {
-      width: 100%;
-      text-align: center;
-
-      .execute-take-btn {
-        background-color: #2ec27e;
-        color: #ffffff;
-        width: 100%;
-        max-width: 350px;
-
-        &:hover {
-          background-color: #26a269;
-        }
-      }
-
-      .gold-tip {
-        color: #b45309;
-        font-weight: 700;
-        font-size: 0.9em;
-      }
-
-      .invalid-warning {
-        color: #e01b24;
-        font-weight: bold;
-      }
-    }
+.sd-slot-live {
+  width: 100%;
+  height: 100%;
+  &.is-flip-in {
+    animation: sd-card-flip-in .38s ease-out;
   }
 }
 
-// Card Pyramid — flat
-.pyramid-container {
-  border: 1px solid #e3ddee;
-  border-radius: 16px;
-  box-shadow: none;
-  background-color: #ffffff;
-  padding: 16px;
+.sd-slot-ghost {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+
+  &.up { animation: sd-card-leave-up .4s ease-in forwards; }
+  &.down { animation: sd-card-leave-down .4s ease-in forwards; }
+}
+
+.sd-card-empty-slot {
+  width: 115px;
+  height: 155px;
+  border: 2px dashed #d6d0e2;
+  border-radius: 10px;
+  background: #f6f5fa;
+}
+
+.sd-deck-slot {
+  position: relative;
+  width: 100px;
+  height: 140px;
+  flex: 0 0 100px;
+}
+
+.sd-deck-overlay {
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-direction: column;
-  gap: 15px;
-
-  .pyramid-row {
-    display: flex;
-    gap: 15px;
-    align-items: center;
-    overflow-x: auto;
-    padding: 10px 4px 12px;
-
-    &::-webkit-scrollbar {
-      height: 6px;
-    }
-    &::-webkit-scrollbar-thumb {
-      background-color: #cfc7de;
-      border-radius: 3px;
-    }
-  }
-
-  .deck-card-slot {
-    flex: 0 0 100px;
-  }
-
-  .pyramid-cards-row {
-    display: flex;
-    gap: 12px;
-    flex-grow: 1;
-
-    .card-empty-slot {
-      width: 115px;
-      height: 155px;
-      border: 2px dashed #d6d0e2;
-      border-radius: 12px;
-      background-color: #f6f5fa;
-    }
-  }
+  justify-content: flex-end;
+  align-items: center;
+  padding: 8px;
+  color: #ffffff;
+  z-index: 3;
+  pointer-events: none;
 }
 
-// Jewel Card Component
-.jewel-card {
+.sd-deck-count {
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  background: rgba(20, 16, 32, .58);
+  border-radius: 6px;
+  padding: 2px 9px;
+}
+
+.sd-reserve-blind-btn {
+  pointer-events: auto;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+// Jewel card wrapper + scoped card-renderer overrides (DESIGN_GUIDE §10)
+.sd-jewel-card {
   width: 115px;
   height: 155px;
   position: relative;
   border-radius: 8px;
-  transition: transform 0.2s;
+  transition: transform .18s $spring, box-shadow .18s;
   box-sizing: border-box;
 
-  // Soft pulsing glow flags a card you can afford and buy right now
   &.is-buyable {
-    animation: pulse-green 1.4s infinite alternate;
+    animation: sd-pulse-green 1.8s ease-in-out infinite;
   }
 
-  // Persistent, tap-friendly action buttons (always visible when actionable)
-  .card-actions {
+  &.is-reservable {
+    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px rgba($gold, .85);
+  }
+
+  .sd-card-actions {
     position: absolute;
     bottom: 6px;
     right: 6px;
@@ -557,374 +966,38 @@
     z-index: 4;
   }
 
-  .card-action-btn {
-    width: 34px;
-    height: 34px;
+  .sd-card-action-btn {
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
     border: 2px solid #ffffff;
     cursor: pointer;
     padding: 0;
-    background-repeat: no-repeat;
-    background-position: center;
-    background-size: 56%;
-    box-shadow: 0 2px 5px rgba(30, 24, 48, 0.28);
-    transition: transform 0.1s, filter 0.15s;
-
-    &:hover { filter: brightness(1.06); }
-    &:active { transform: scale(0.92); }
-
-    &.buy {
-      background-color: #2eb87a;
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13 l4 4 L19 7'/%3E%3C/svg%3E");
-    }
-
-    &.reserve {
-      background-color: #e6a417;
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ffffff'%3E%3Cpath d='M6 3 h12 a1 1 0 0 1 1 1 v17 l-7 -4 -7 4 v-17 a1 1 0 0 1 1 -1 Z'/%3E%3C/svg%3E");
-    }
-  }
-}
-
-// Royals Pool — flat
-.royals-pool-container {
-  border: 1px solid #e3ddee;
-  border-radius: 16px;
-  box-shadow: none;
-  background-color: #ffffff;
-  padding: 16px;
-
-  .royals-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-
-  .royal-pool-card {
-    width: 88px;
-    height: 121px;
-    position: relative;
-    border-radius: 6px;
-    transition: transform 0.2s;
-    box-sizing: border-box;
-
-    &.clickable-royal {
-      cursor: pointer;
-      animation: pulse-gold 1.5s infinite alternate;
-
-      &:hover {
-        transform: translate(-2px, -2px);
-      }
-    }
-  }
-}
-
-// Royal card: flat portrait layout with legible header / medallion / label.
-// Regions are absolutely positioned so the medallion SVG cannot inflate the layout.
-.royal-card {
-  .playing-card-container {
-    width: 100%;
-    height: 100%;
-    box-shadow: none !important;
-  }
-
-  .playing-card-inner {
-    width: 100% !important;
-    height: 100% !important;
-    transform: none !important;
-  }
-
-  .playing-card-face {
-    box-shadow: none;
-  }
-
-  .playing-card-face.face-front {
-    display: block !important;
-    position: relative;
-    padding: 0 !important;
-  }
-
-  .card-header-region {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 2.7em;
-    min-height: 0;
-    padding: 0.3em 0.7em;
-    align-items: center;
-    border-bottom: none;
-    z-index: 2;
-
-    .card-header-title {
-      font-size: 1.7em !important;
-      font-weight: 900;
-      letter-spacing: 0;
-      position: relative;
-      padding-left: 1.05em;
-      line-height: 1;
-      display: inline-flex;
-      align-items: center;
-
-      /* Prestige star — white, so it reads as negative space on the gold band */
-      &::before {
-        content: "";
-        position: absolute;
-        left: 0;
-        top: 50%;
-        transform: translateY(-50%);
-        width: 0.95em;
-        height: 0.95em;
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M 50 8 L 63 37 L 94 37 L 69 57 L 79 88 L 50 68 L 21 88 L 31 57 L 6 37 L 37 37 Z' fill='%23ffffff'/%3E%3C/svg%3E");
-        background-size: 100% 100%;
-        background-repeat: no-repeat;
-      }
-    }
-  }
-
-  .card-art-region {
-    position: absolute;
-    top: 2.7em;
-    bottom: 2.7em;
-    left: 0.3em;
-    right: 0.3em;
-    margin: 0;
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    overflow: hidden;
-    z-index: 1;
+    box-shadow: 0 2px 6px rgba(30, 24, 48, .25);
+    transition: transform .12s, filter .15s;
 
-    .card-art-frame {
-      width: 100%;
-      height: 100%;
-      background-color: transparent !important;
-      border: none !important;
-    }
+    &:hover { filter: brightness(1.06); transform: scale(1.05); }
+    &:active { transform: scale(.92); }
+    &:focus-visible { outline: 3px solid rgba($gold, .85); outline-offset: 2px; }
 
-    .card-art-content {
-      width: 100%;
-      height: 100%;
-    }
+    &.buy { background: $good; }
+    &.reserve { background: #e3a014; }
   }
 
-  .card-footer-region {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    width: 100%;
-    height: 2.7em;
-    min-height: 0;
-    padding: 0.2em 0.3em;
-    align-items: center;
-    justify-content: center;
-    border-top: none;
-    z-index: 2;
+  .playing-card-container { width: 100%; height: 100%; box-shadow: none !important; }
+  .playing-card-inner { width: 100% !important; height: 100% !important; transform: none !important; }
+  .playing-card-face.face-front { display: block !important; position: relative; padding: 0 !important; }
 
-    .card-footer-text {
-      font-size: 1em;
-      font-weight: 800;
-      font-style: normal;
-      text-transform: uppercase;
-      letter-spacing: 0.02em;
-      text-align: center;
-      white-space: normal;
-      line-height: 1.05;
-      opacity: 1;
-    }
-  }
-}
-
-// Reserved Cards Container — flat
-.reserved-cards-container {
-  border: 1px solid #e3ddee;
-  border-radius: 16px;
-  box-shadow: none;
-  background-color: #ffffff;
-  padding: 16px;
-
-  .reserved-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-}
-
-// Buttons — flat pills
-.brutalist-button {
-  background-color: #ffffff;
-  color: #2b2440;
-  border: 1px solid #d8d1e6;
-  box-shadow: none;
-  border-radius: 10px;
-  font-family: 'Outfit', 'Inter', sans-serif;
-  font-weight: 800;
-  padding: 7px 16px;
-  text-transform: uppercase;
-  font-size: 0.9em;
-  cursor: pointer;
-  transition: transform 0.1s, background-color 0.15s, filter 0.15s;
-  min-height: 40px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-
-  &:hover {
-    transform: translateY(-1px);
-    filter: brightness(0.98);
-    background-color: #f7f6fb;
-  }
-
-  &:active {
-    transform: translateY(1px);
-  }
-
-  &:disabled {
-    background-color: #f0eef4 !important;
-    color: #a8a2b8 !important;
-    border-color: #e3ddee !important;
-    box-shadow: none !important;
-    transform: none !important;
-    cursor: not-allowed !important;
-    filter: none !important;
-  }
-}
-
-// Modals — flat with a soft elevation
-.brutalist-overlay {
-  position: fixed;
-  inset: 0;
-  background-color: rgba(30, 24, 48, 0.5);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 1000;
-  padding: 20px;
-  box-sizing: border-box;
-}
-
-.brutalist-modal {
-  background-color: #ffffff;
-  border: 1px solid #e3ddee;
-  border-radius: 16px;
-  box-shadow: 0 12px 32px rgba(30, 24, 48, 0.2);
-  padding: 24px;
-  max-width: 450px;
-  width: 100%;
-  box-sizing: border-box;
-
-  h3 {
-    text-transform: uppercase;
-    font-size: 1.4em;
-    border-bottom: 1px solid #ece8f2;
-    padding-bottom: 10px;
-    margin-top: 0;
-    margin-bottom: 15px;
-  }
-
-  .joker-color-choices {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-top: 15px;
-
-    .color-choice-btn {
-      width: 100%;
-      justify-content: flex-start;
-      gap: 10px;
-      padding: 10px 16px;
-      text-transform: none;
-
-      .mp-icon {
-        width: 1.6em;
-        height: 1.6em;
-      }
-
-      .jc-count {
-        margin-left: auto;
-        font-size: 0.8em;
-        font-weight: 700;
-        color: #6c5ce7;
-      }
-    }
-  }
-}
-
-// Rules panels — flat
-.splendor-rules-panel {
-  background-color: #ffffff;
-  border: 1px solid #e3ddee;
-  border-radius: 16px;
-  box-shadow: none;
-  padding: 20px;
-
-  h2, h3 {
-    text-transform: uppercase;
-    border-bottom: 1px solid #ece8f2;
-    padding-bottom: 8px;
-    margin-top: 0;
-  }
-}
-
-// Animations — flat pulsing rings (no hard shadows)
-// Board ability targets: inset green ring
-@keyframes pulse-ring {
-  0% {
-    box-shadow: inset 0 0 0 3px #2eb87a, 0 0 0 0px rgba(46, 194, 126, 0.5);
-  }
-  100% {
-    box-shadow: inset 0 0 0 3px #2eb87a, 0 0 0 7px rgba(46, 194, 126, 0);
-  }
-}
-
-// Claimable royal cards: soft blurred gold glow
-@keyframes pulse-gold {
-  0% {
-    box-shadow: 0 0 6px 1px rgba(217, 165, 32, 0.6);
-  }
-  100% {
-    box-shadow: 0 0 13px 4px rgba(217, 165, 32, 0.16);
-  }
-}
-
-// Buyable jewel cards: soft blurred green glow
-@keyframes pulse-green {
-  0% {
-    box-shadow: 0 0 6px 1px rgba(46, 184, 122, 0.6);
-  }
-  100% {
-    box-shadow: 0 0 13px 4px rgba(46, 184, 122, 0.16);
-  }
-}
-
-// Layout overrides for Splendor Duel PlayingCard to align with the board game style
-.jewel-card {
-  .playing-card-container {
-    width: 100%;
-    height: 100%;
-    box-shadow: none !important;
-  }
-
-  .playing-card-inner {
-    width: 100% !important;
-    height: 100% !important;
-    transform: none !important; /* Prevents 3D flip transform on fronts */
-  }
-
-  .playing-card-face.face-front {
-    display: block !important; /* Override vertical flex column */
-    position: relative;
-    padding: 0 !important;
-  }
-
-  /* 1. Header Region: full width bold color band at top */
   .card-header-region {
     position: absolute;
     top: 0;
     left: 0;
     width: 100%;
     height: 5.4em;
-    padding: 0.7em 0.8em 1.1em 0.8em;
+    padding: .7em .8em 1.1em .8em;
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
@@ -938,10 +1011,9 @@
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: 0.1em;
+      gap: .1em;
     }
 
-    /* Prestige Points / Star scale */
     .card-header-title {
       font-size: 1.85em !important;
       font-weight: 900;
@@ -959,19 +1031,17 @@
         left: 0;
         top: 50%;
         transform: translateY(-50%);
-        width: 0.95em;
-        height: 0.95em;
+        width: .95em;
+        height: .95em;
         background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M 50 8 L 63 37 L 94 37 L 69 57 L 79 88 L 50 68 L 21 88 L 31 57 L 6 37 L 37 37 Z' fill='%23ffce4d'/%3E%3C/svg%3E");
         background-size: 100% 100%;
         background-repeat: no-repeat;
       }
     }
 
-    /* Crowns row rendered as repeating crown glyphs beneath the points */
-    /* Crowns: solid flat glyphs (one per crown) under the points, dark to match the number */
     .card-header-subtitle {
       display: inline-block;
-      height: 0.95em;
+      height: .95em;
       vertical-align: middle;
       color: transparent !important;
       -webkit-text-fill-color: transparent !important;
@@ -979,29 +1049,19 @@
       font-family: monospace;
       font-size: 1.4em;
       line-height: 1;
-      margin-top: 0.12em;
+      margin-top: .12em;
       background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M 8 84 L 92 84 L 92 50 L 74 30 L 60 52 L 50 14 L 40 52 L 26 30 L 8 50 Z' fill='%2312181f'/%3E%3C/svg%3E");
       background-size: 1.2ch 100%;
       background-position: left center;
       background-repeat: repeat-x;
-      letter-spacing: 0.2ch;
+      letter-spacing: .2ch;
       margin-left: 1.05em !important;
     }
 
-    .card-header-meta {
-      display: flex;
-      align-items: center;
-      gap: 0.3em;
-    }
-
-    /* Bonus gem: large flat token, knocked out against the color band */
-    .card-header-icon {
-      width: 3em;
-      height: 3em;
-    }
+    .card-header-meta { display: flex; align-items: center; gap: .3em; }
+    .card-header-icon { width: 3em; height: 3em; }
   }
 
-  /* Castle silhouette skyline cutout shape at the bottom of the header */
   .card-header-region::after {
     content: "";
     position: absolute;
@@ -1015,29 +1075,24 @@
     z-index: 10;
   }
 
-  /* Tier towers: the number of merlons/towers in the header skyline encodes the level (1 / 2 / 3) */
   &.level-1 .card-header-region::after {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 30' fill='%23ffffff'%3E%3Cpath d='M 0 30 L 100 30 L 100 12 L 60 12 L 60 0 L 40 0 L 40 12 L 0 12 Z' /%3E%3C/svg%3E");
   }
-
   &.level-2 .card-header-region::after {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 30' fill='%23ffffff'%3E%3Cpath d='M 0 30 L 100 30 L 100 12 L 76 12 L 76 0 L 60 0 L 60 12 L 40 12 L 40 0 L 24 0 L 24 12 L 0 12 Z' /%3E%3C/svg%3E");
   }
-
   &.level-3 .card-header-region::after {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 30' fill='%23ffffff'%3E%3Cpath d='M 0 30 L 100 30 L 100 12 L 86 12 L 86 0 L 72 0 L 72 12 L 57 12 L 57 0 L 43 0 L 43 12 L 28 12 L 28 0 L 14 0 L 14 12 L 0 12 Z' /%3E%3C/svg%3E");
   }
 
-  // Wild / joker cards get a rainbow gradient header band instead of a flat colour
   &.color-wild .card-header-region {
     background: linear-gradient(105deg, #ff6b6b 0%, #ffa94d 20%, #ffe066 38%, #63e6be 58%, #74c0fc 78%, #b197fc 100%) !important;
   }
 
-  /* 2. Main Art Region: large watermark filling the lower-right body */
   .card-art-region {
     position: absolute;
     top: 5.3em;
-    right: 0.1em;
+    right: .1em;
     width: 6.4em;
     height: 6.7em;
     margin: 0;
@@ -1055,29 +1110,27 @@
     }
   }
 
-  /* 3. Cost/Data Region: left column vertically stacked, bigger gems */
   .card-data-region {
     position: absolute;
     top: 5.65em;
-    left: 0.5em;
+    left: .5em;
     width: 7.4em;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.02em;
+    gap: .02em;
     z-index: 2;
 
     .card-data-row {
       display: flex;
       justify-content: flex-start;
       align-items: center;
-      gap: 0.3em;
+      gap: .3em;
       border-bottom: none;
       padding-bottom: 0;
       margin: 0;
       height: 1.75em;
 
-      /* Force cost circle and label size */
       .card-data-label {
         margin: 0;
         display: flex;
@@ -1088,29 +1141,22 @@
 
         span {
           margin: 0 !important;
-          width: 1.75em !important; /* Force inline-styled span width */
-          height: 1.75em !important; /* Force inline-styled span height */
+          width: 1.75em !important;
+          height: 1.75em !important;
         }
-
-        svg {
-          width: 100% !important;
-          height: 100% !important;
-          transform: none !important; /* Force SVG width/height scale */
-        }
+        svg { width: 100% !important; height: 100% !important; transform: none !important; }
       }
 
-      /* Make cost numbers bold, dark and readable; "cost ▶ shortfall" must not wrap */
       .card-data-value {
         font-size: 1.2em;
         font-weight: 900;
         color: #12181f !important;
         white-space: nowrap;
-        letter-spacing: 0.02em;
+        letter-spacing: .02em;
       }
     }
   }
 
-  /* 4. Footer Region: ability badge centered at bottom */
   .card-footer-region {
     position: absolute;
     bottom: 0;
@@ -1118,232 +1164,535 @@
     width: 100%;
     height: 2.4em;
     min-height: 0;
-    padding: 0.2em 0.5em;
+    padding: .2em .5em;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-top: 1px solid rgba(0, 0, 0, 0.05);
+    border-top: 1px solid rgba(0, 0, 0, .05);
 
     .card-footer-text {
-      font-size: 0.9em;
+      font-size: .9em;
       font-weight: 900;
       text-transform: uppercase;
       font-style: normal;
-      letter-spacing: 0.05em;
+      letter-spacing: .05em;
       color: #12181f !important;
-      opacity: 0.95;
+      opacity: .95;
     }
   }
 }
 
-// ==========================================
-// Tableau tab — each player's cards stacked by colour
-// ==========================================
-.splendor-tableau {
+// Royals Pool & scoped royal card overrides
+.sd-royals-row,
+.sd-reserved-row {
   display: flex;
-  flex-direction: column;
-  gap: 18px;
-  padding: 6px;
-  max-height: 82vh;
-  overflow-y: auto;
-  font-family: 'Outfit', 'Inter', sans-serif;
-  color: #2b2440;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
 }
 
-.tableau-player {
-  background-color: #ffffff;
-  border: 1px solid #e3ddee;
-  border-radius: 14px;
-  padding: 14px 16px;
+.sd-royal-pool-card {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  width: 88px;
+  height: 121px;
+  position: relative;
+  border-radius: 6px;
+  transition: transform .18s $spring;
 
-  &.is-you {
-    border-color: #c9bce6;
+  &.is-claimable {
+    cursor: pointer;
+    animation: sd-pulse-gold 1.6s ease-in-out infinite;
+    &:hover { transform: translateY(-3px); }
+    &:active { transform: scale(.96); }
   }
 }
 
-.tableau-player-head {
+.sd-royal-card {
+  .playing-card-container { width: 100%; height: 100%; box-shadow: none !important; }
+  .playing-card-inner { width: 100% !important; height: 100% !important; transform: none !important; }
+  .playing-card-face { box-shadow: none; }
+  .playing-card-face.face-front { display: block !important; position: relative; padding: 0 !important; }
+
+  .card-header-region {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 2.7em;
+    min-height: 0;
+    padding: .3em .7em;
+    align-items: center;
+    border-bottom: none;
+    z-index: 2;
+
+    .card-header-title {
+      font-size: 1.7em !important;
+      font-weight: 900;
+      letter-spacing: 0;
+      position: relative;
+      padding-left: 1.05em;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+
+      &::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        width: .95em;
+        height: .95em;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M 50 8 L 63 37 L 94 37 L 69 57 L 79 88 L 50 68 L 21 88 L 31 57 L 6 37 L 37 37 Z' fill='%23ffffff'/%3E%3C/svg%3E");
+        background-size: 100% 100%;
+        background-repeat: no-repeat;
+      }
+    }
+  }
+
+  .card-art-region {
+    position: absolute;
+    top: 2.7em;
+    bottom: 2.7em;
+    left: .3em;
+    right: .3em;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    z-index: 1;
+
+    .card-art-frame {
+      width: 100%;
+      height: 100%;
+      background-color: transparent !important;
+      border: none !important;
+    }
+    .card-art-content { width: 100%; height: 100%; }
+  }
+
+  .card-footer-region {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 2.7em;
+    min-height: 0;
+    padding: .2em .3em;
+    align-items: center;
+    justify-content: center;
+    border-top: none;
+    z-index: 2;
+
+    .card-footer-text {
+      font-size: 1em;
+      font-weight: 800;
+      font-style: normal;
+      text-transform: uppercase;
+      letter-spacing: .02em;
+      text-align: center;
+      white-space: normal;
+      line-height: 1.05;
+      opacity: 1;
+    }
+  }
+}
+
+.sd-reserved-wrap {
+  &.is-deal { animation: sd-deal .36s $spring; }
+}
+
+// ---------------------------------------------------------------------------
+// Game Over card & Confetti
+// ---------------------------------------------------------------------------
+
+.sd-game-over {
+  text-align: center;
+  align-items: center;
+  padding: 18px;
+  gap: 14px;
+  animation: sd-rise .35s ease;
+
+  &.is-victory {
+    background: #eaf8f1;
+    border-color: #bfe8d5;
+    h2 { color: #127045; }
+  }
+  &.is-defeat {
+    background: #f7f0f3;
+    border-color: #e4d1da;
+    h2 { color: #7a3b52; }
+  }
+}
+
+.sd-go-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.sd-go-winner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.sd-win-reason {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 800;
+}
+
+.sd-go-standings {
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sd-go-row {
+  background: #ffffff;
+  border: 1px solid $line;
+  border-left: 5px solid var(--acc, #{$house});
+  border-radius: 12px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  &.is-winner {
+    box-shadow: 0 0 0 2px rgba($good, .45);
+  }
+}
+
+.sd-confetti {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 10060;
+
+  i {
+    position: absolute;
+    top: -12px;
+    width: 10px;
+    height: 14px;
+    border-radius: 3px;
+    animation: sd-confetti-fall 1.8s ease-in forwards;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Portaled Joker Modal (z-index > 9999)
+// ---------------------------------------------------------------------------
+
+.sd-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(30, 24, 48, .48);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10050;
+  padding: 16px;
+  box-sizing: border-box;
+  font-family: 'Outfit', 'Inter', sans-serif;
+  color: $ink;
+}
+
+.sd-modal {
+  background: #ffffff;
+  border: 1px solid $line;
+  border-radius: 18px;
+  box-shadow: 0 14px 36px rgba(30, 24, 48, .22);
+  padding: 20px;
+  max-width: 400px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: sd-rise .24s ease;
+
+  h3 { margin: 0; font-size: 18px; font-weight: 800; }
+  p { margin: 0; }
+}
+
+.sd-joker-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sd-joker-btn {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 10px 16px;
+}
+
+.sd-joker-owned {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 700;
+  color: $house;
+}
+
+// ---------------------------------------------------------------------------
+// Tableau Tab
+// ---------------------------------------------------------------------------
+
+.sd-tableau {
+  max-width: 980px;
+}
+
+.sd-tableau-player {
+  border-left: 5px solid var(--acc, #{$house});
+}
+
+.sd-tableau-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  border-bottom: 1px solid #ece8f2;
   padding-bottom: 10px;
-  margin-bottom: 14px;
-
-  .tp-name {
-    font-weight: 800;
-    font-size: 1.1em;
-    color: #2b2440;
-  }
-
-  .tp-badges {
-    display: flex;
-    gap: 6px;
-  }
-
-  .tp-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    border-radius: 8px;
-    padding: 4px 10px;
-    font-size: 0.85em;
-    font-weight: 800;
-
-    &.tp-prestige { background-color: #fbedc6; color: #7a5a00; }
-    &.tp-crown { background-color: #ffe2cb; color: #8a4712; }
-    &.tp-cards { background-color: #eef1f4; color: #4a5568; }
-  }
+  border-bottom: 1px solid $line-soft;
 }
 
-.tableau-stacks {
+.sd-tableau-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.sd-tableau-stacks {
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
   align-items: flex-start;
 }
 
-.tableau-stack {
+.sd-tableau-stack {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.tableau-stack-head {
+.sd-tableau-stack-head {
   display: flex;
   align-items: center;
   gap: 6px;
+  font-size: 13px;
   font-weight: 800;
-  font-size: 0.82em;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: #4a5568;
-
-  .stack-title {
-    color: #2b2440;
-  }
-
-  .stack-bonus {
-    color: #6c5ce7;
-    font-weight: 900;
-  }
+  .sd-stack-bonus { color: $house; }
 }
 
-.tableau-stack-cards {
+.sd-tableau-stack-cards {
   display: flex;
   flex-direction: column;
   align-items: center;
   width: 100px;
+}
 
-  // The fanned cards themselves are static (no hover lift / glow needed here)
-  .jewel-card,
-  .royal-card {
-    transition: none;
+.sd-tableau-card {
+  width: 100px;
+  height: 140px;
+}
+
+.sd-tableau-royal {
+  width: 96px;
+  height: 132px;
+}
+
+// ---------------------------------------------------------------------------
+// Log & Settings Tabs
+// ---------------------------------------------------------------------------
+
+.sd-log-page,
+.sd-settings {
+  max-width: 720px;
+}
+
+.sd-log-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sd-log-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: $soft;
+  border: 1px solid $line-soft;
+  font-size: 14px;
+}
+
+.sd-log-num {
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: $muted;
+  min-width: 28px;
+  flex: 0 0 auto;
+}
+
+.sd-log-card {
+  width: 80px;
+  height: 112px;
+  flex: 0 0 auto;
+}
+
+// ---------------------------------------------------------------------------
+// Rules Tab
+// ---------------------------------------------------------------------------
+
+.sd-rules {
+  max-width: 820px;
+}
+
+.sd-rules-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+  li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    line-height: 1.5;
   }
 }
 
-// Tableau: spendable tokens row
-.tableau-tokens {
+.sd-rules-ol {
+  padding-left: 20px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  line-height: 1.55;
+}
+
+.sd-rules-anatomy {
   display: flex;
   flex-wrap: wrap;
+  gap: 18px;
+  align-items: flex-start;
+
+  .sd-rules-list {
+    flex: 1 1 240px;
+    min-width: 0;
+  }
+}
+
+.sd-rules-card-lg {
+  width: 144px;
+  height: 202px;
+  flex: 0 0 auto;
+}
+
+.sd-rules-card-md {
+  width: 124px;
+  height: 174px;
+  flex: 0 0 auto;
+}
+
+.sd-rules-joker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
   align-items: center;
-  gap: 8px 12px;
-  margin-bottom: 14px;
+  padding-top: 12px;
+  border-top: 1px solid $line-soft;
 
-  .tt-label {
-    font-size: 0.72em;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: #8a86a0;
+  & > div { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+}
+
+.sd-rules-inline-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sd-rules-triggers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sd-rules-trigger {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.sd-arrow {
+  color: $muted;
+  font-weight: 800;
+}
+
+.sd-rules-table {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1px solid $line;
+  border-radius: 10px;
+  overflow: hidden;
+  font-size: 14px;
+
+  th {
+    background: $amber-bg;
+    color: $amber-ink;
+    text-align: left;
+    padding: 8px 12px;
+    font-weight: 700;
   }
 
-  .tt-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .tt-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    background-color: #f7f6fb;
-    border: 1px solid #ece8f2;
-    border-radius: 999px;
-    padding: 2px 9px 2px 4px;
-    font-size: 0.85em;
-    font-weight: 800;
-    color: #2b2440;
+  td {
+    padding: 8px 12px;
+    border-top: 1px solid $line-soft;
+    vertical-align: top;
   }
 }
 
-// Steal ability buttons (flat coin + count)
-.steal-btn {
-  .mp-icon {
-    width: 1.4em;
-    height: 1.4em;
+// ---------------------------------------------------------------------------
+// Reduced motion (DESIGN_GUIDE §6.1)
+// ---------------------------------------------------------------------------
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-page *,
+  .sd-page *::before,
+  .sd-page *::after,
+  .sd-topbar *,
+  .sd-modal-backdrop *,
+  .sd-confetti * {
+    animation: none !important;
+    transition: none !important;
   }
-
-  .steal-avail {
-    opacity: 0.6;
-    font-weight: 700;
-  }
-}
-
-// Game over — flat in-arena banner (victory / defeat), arena stays reviewable
-.game-over-banner {
-  border-radius: 14px;
-  border: 1px solid;
-  padding: 20px 22px;
-  text-align: center;
-
-  .go-title {
-    font-size: 2em;
-    font-weight: 900;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    line-height: 1;
-  }
-
-  .go-sub {
-    margin-top: 8px;
-    font-weight: 700;
-    font-size: 1.05em;
-
-    .go-desc {
-      font-weight: 500;
-      font-style: italic;
-      opacity: 0.7;
-    }
-  }
-
-  .go-hint {
-    margin-top: 6px;
-    font-size: 0.85em;
-    opacity: 0.75;
-  }
-
-  .go-actions {
-    margin-top: 16px;
-    display: flex;
-    gap: 12px;
-    justify-content: center;
-    flex-wrap: wrap;
-  }
-
-  &.victory {
-    background-color: #e6f7f0;
-    border-color: #bfe8d6;
-    color: #0f6e42;
-    .go-title { color: #0f8a52; }
-  }
-
-  &.defeat {
-    background-color: #f5edf0;
-    border-color: #e4cdd6;
-    color: #7a3b52;
-    .go-title { color: #9c3b5e; }
+  .sd-confetti {
+    display: none !important;
   }
 }

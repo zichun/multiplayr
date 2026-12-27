@@ -4,6 +4,7 @@
 
 import Lobby from '../lobby/lobby';
 import Shell from '../gameshell/gameshell';
+import { lobbyPeople } from '../lobby/players';
 import './splendorduel.scss';
 
 import {
@@ -32,7 +33,7 @@ import {
     SplendorDuelBackToLobby
 } from './SplendorDuelMethods';
 
-import { SplendorDuelGameState, GameStatus } from './SplendorDuelGameState';
+import { SplendorDuelGameState } from './SplendorDuelGameState';
 
 export const SplendorDuelRule: GameRuleInterface = {
     name: 'splendorduel',
@@ -49,6 +50,14 @@ export const SplendorDuelRule: GameRuleInterface = {
         const started = mp.getData('lobby_started');
 
         const showLobby = () => {
+            const ids = [mp.hostId];
+            mp.playersForEach((clientId) => ids.push(clientId));
+            const people = lobbyPeople(mp, ids);
+            ids.forEach((clientId) => {
+                mp.setViewProps(clientId, 'lobbyPeople', people);
+                mp.setViewProps(clientId, 'lobbyIds', [...ids]);
+                mp.setViewProps(clientId, 'myId', clientId);
+            });
             mp.setView(mp.hostId, 'host-lobby');
             mp.playersForEach((clientId) => {
                 mp.setView(clientId, 'client-lobby');
@@ -72,17 +81,12 @@ export const SplendorDuelRule: GameRuleInterface = {
         }
 
         const stateData = gameState.get_data();
+        const people = lobbyPeople(mp, stateData.playerIds);
+        const recentLog = (stateData.log || []).slice(-80);
 
-        // Compute player name map for views (plain strings, not React elements)
-        const playerNames: { [id: string]: string } = {};
-        mp.playersForEach((clientId: string) => {
-            playerNames[clientId] = (mp.getPlayerData(clientId, 'lobby_name') as string) || clientId;
-        });
-        playerNames[mp.hostId] = (mp.getData('lobby_name') as string) || mp.hostId;
-
-        // Sync view props function
+        // Sync view props function — every object/array is copied so host prop diffs always fire.
         const setViewProps = (clientId: string) => {
-            const opponentId = stateData.playerIds.find(pid => pid !== clientId) || '';
+            const opponentId = stateData.playerIds.find((pid: string) => pid !== clientId) || '';
             const pState = stateData.players[clientId] || {
                 tokens: { blue: 0, white: 0, green: 0, black: 0, red: 0, pearl: 0, gold: 0 },
                 cards: [], royals: [], reserved: [], privileges: 0, crossed3rd: false, crossed6th: false
@@ -92,60 +96,71 @@ export const SplendorDuelRule: GameRuleInterface = {
                 cards: [], royals: [], reserved: [], privileges: 0, crossed3rd: false, crossed6th: false
             };
 
-            // Calculate scores and metrics dynamically
             const prestige = gameState.calculate_player_prestige(clientId);
             const crowns = gameState.calculate_player_crowns(clientId);
             const bonuses = gameState.calculate_player_bonuses(clientId);
+            const maxSingleColor = gameState.calculate_max_single_color_prestige(clientId);
             const isStuck = gameState.is_player_stuck(clientId);
 
             const oppPrestige = gameState.calculate_player_prestige(opponentId);
             const oppCrowns = gameState.calculate_player_crowns(opponentId);
             const oppBonuses = gameState.calculate_player_bonuses(opponentId);
+            const oppMaxSingleColor = gameState.calculate_max_single_color_prestige(opponentId);
 
+            mp.setViewProps(clientId, 'gameId', stateData.gameId);
             mp.setViewProps(clientId, 'gameStatus', stateData.status);
             mp.setViewProps(clientId, 'actionPhase', stateData.actionPhase);
-            mp.setViewProps(clientId, 'playerIds', stateData.playerIds);
+            mp.setViewProps(clientId, 'playerIds', [...stateData.playerIds]);
             mp.setViewProps(clientId, 'currentPlayerId', stateData.currentPlayerId);
-            mp.setViewProps(clientId, 'board', stateData.board);
+            mp.setViewProps(clientId, 'board', stateData.board.map((row: any[]) => [...row]));
             mp.setViewProps(clientId, 'bagSize', stateData.bag.length);
-            
+
             mp.setViewProps(clientId, 'deckSizes', {
                 '1': stateData.decks[1].length,
                 '2': stateData.decks[2].length,
                 '3': stateData.decks[3].length
             });
-            mp.setViewProps(clientId, 'pyramid', stateData.pyramid);
-            mp.setViewProps(clientId, 'royalsPool', stateData.royalsPool);
+            mp.setViewProps(clientId, 'pyramid', {
+                1: [...stateData.pyramid[1]],
+                2: [...stateData.pyramid[2]],
+                3: [...stateData.pyramid[3]]
+            });
+            mp.setViewProps(clientId, 'royalsPool', [...stateData.royalsPool]);
             mp.setViewProps(clientId, 'privilegesAboveBoard', stateData.privilegesAboveBoard);
             mp.setViewProps(clientId, 'winnerId', stateData.winnerId);
-            mp.setViewProps(clientId, 'lastMove', stateData.lastMove);
-            mp.setViewProps(clientId, 'pendingAbilityInfo', stateData.pendingAbilityInfo);
+            mp.setViewProps(clientId, 'winInfo', stateData.winInfo ? { ...stateData.winInfo } : null);
+            mp.setViewProps(clientId, 'lastMove', stateData.lastMove ? { ...stateData.lastMove } : null);
+            mp.setViewProps(clientId, 'log', recentLog.map((e: any) => ({ ...e })));
+            mp.setViewProps(clientId, 'pendingAbilityInfo', stateData.pendingAbilityInfo ? { ...stateData.pendingAbilityInfo } : null);
             mp.setViewProps(clientId, 'pendingRoyalCount', stateData.pendingRoyalCount);
-            
+
             // Personal state
-            mp.setViewProps(clientId, 'tokens', pState.tokens);
-            mp.setViewProps(clientId, 'cards', pState.cards);
-            mp.setViewProps(clientId, 'royals', pState.royals);
-            mp.setViewProps(clientId, 'reserved', pState.reserved); // actual reserved cards (secret info, only visible to owner!)
+            mp.setViewProps(clientId, 'tokens', { ...pState.tokens });
+            mp.setViewProps(clientId, 'cards', [...pState.cards]);
+            mp.setViewProps(clientId, 'royals', [...pState.royals]);
+            mp.setViewProps(clientId, 'reserved', [...pState.reserved]); // secret info, only visible to owner
             mp.setViewProps(clientId, 'privileges', pState.privileges);
             mp.setViewProps(clientId, 'prestige', prestige);
             mp.setViewProps(clientId, 'crowns', crowns);
-            mp.setViewProps(clientId, 'bonuses', bonuses);
+            mp.setViewProps(clientId, 'bonuses', { ...bonuses });
+            mp.setViewProps(clientId, 'maxSingleColor', { ...maxSingleColor });
             mp.setViewProps(clientId, 'isStuck', isStuck);
 
             // Opponent state (enforces hidden information)
             mp.setViewProps(clientId, 'opponentId', opponentId);
-            mp.setViewProps(clientId, 'opponentTokens', oppState.tokens);
-            mp.setViewProps(clientId, 'opponentCards', oppState.cards);
-            mp.setViewProps(clientId, 'opponentRoyals', oppState.royals);
-            mp.setViewProps(clientId, 'opponentReservedCount', oppState.reserved.length); // hides the actual cards, only reveals size!
+            mp.setViewProps(clientId, 'opponentTokens', { ...oppState.tokens });
+            mp.setViewProps(clientId, 'opponentCards', [...oppState.cards]);
+            mp.setViewProps(clientId, 'opponentRoyals', [...oppState.royals]);
+            mp.setViewProps(clientId, 'opponentReservedCount', oppState.reserved.length); // hides the actual cards
             mp.setViewProps(clientId, 'opponentPrivileges', oppState.privileges);
             mp.setViewProps(clientId, 'opponentPrestige', oppPrestige);
             mp.setViewProps(clientId, 'opponentCrowns', oppCrowns);
-            mp.setViewProps(clientId, 'opponentBonuses', oppBonuses);
+            mp.setViewProps(clientId, 'opponentBonuses', { ...oppBonuses });
+            mp.setViewProps(clientId, 'opponentMaxSingleColor', { ...oppMaxSingleColor });
 
+            mp.setViewProps(clientId, 'myId', clientId);
             mp.setViewProps(clientId, 'isHost', clientId === mp.hostId);
-            mp.setViewProps(clientId, 'playerNames', playerNames);
+            mp.setViewProps(clientId, 'people', { ...people });
         };
 
         // Distribute props to both players
@@ -153,10 +168,6 @@ export const SplendorDuelRule: GameRuleInterface = {
             setViewProps(clientId);
         });
         setViewProps(mp.hostId);
-
-        // Note: the toast notification is built in the main-page view and passed to the
-        // gameshell via getPluginView. Setting it here as a top-level viewProp would never
-        // reach the gameshell plugin (it only receives its own namespaced props).
 
         // Set the view routing
         mp.setView(mp.hostId, 'mainpage');

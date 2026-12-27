@@ -7,6 +7,7 @@
  */
 
 import { CardDefinition, Palette, IconObject, DataRow } from '../../client/lib/card-renderer/types';
+import { box, dot, makeIcon, oval, path } from '../../client/lib/card-renderer/authoring';
 import { Card, RoyalCard, TokenColor } from './SplendorDuelGameState';
 import {
     SPLENDOR_PALETTES,
@@ -130,7 +131,41 @@ const SPLENDOR_DUEL_ONLY_ICONS: Record<string, IconObject> = {
             { id: 's_bottom', type: 'rectangle', x: 50, y: 76, scaleX: 0.52, scaleY: 0.1, fill: '#4a3608' },
             { id: 's_ribbon', type: 'rectangle', x: 50, y: 50, scaleX: 0.48, scaleY: 0.09, fill: '#d9a520' }
         ]
-    }
+    },
+
+    // --- UI GLYPHS (replacing all emojis & raw SVG strings across views/rules/ticker) ---
+    bag: makeIcon('bag', [
+        path('M 33 34 L 25 14 L 44 21 L 50 11 L 56 21 L 75 14 L 67 34 Z', '#7b68a6'),
+        oval(50, 62, 34, 30, '#6c5ce7'),
+        box(50, 34, 38, 10, '#f0b429'),
+        dot(50, 63, 10, '#ffffff')
+    ]),
+    bolt: makeIcon('bolt', [
+        path('M 58 8 L 22 54 L 47 54 L 38 92 L 78 44 L 53 44 Z', 'primary')
+    ]),
+    warning: makeIcon('warning', [
+        path('M 50 12 L 90 86 L 10 86 Z', 'primary'),
+        box(50, 49, 10, 26, 'background'),
+        dot(50, 72, 6, 'background')
+    ]),
+    replenish: makeIcon('replenish', [
+        path(
+            'M 82 52 C 82 70 68 84 50 84 C 32 84 18 70 18 52 C 18 34 32 20 50 20 ' +
+            'L 50 9 L 82 27 L 50 45 L 50 32 ' +
+            'C 39 32 30 41 30 52 C 30 63 39 72 50 72 C 61 72 70 63 70 52 Z',
+            'primary'
+        )
+    ]),
+    check: makeIcon('check', [
+        path('M 12 52 L 26 38 L 42 54 L 76 18 L 90 32 L 42 82 Z', 'primary')
+    ]),
+    bookmark: makeIcon('bookmark', [
+        path('M 24 14 L 76 14 L 76 88 L 50 68 L 24 88 Z', 'primary')
+    ]),
+    cross: makeIcon('cross', [
+        box(50, 50, 16, 84, 'primary', 45),
+        box(50, 50, 16, 84, 'primary', -45)
+    ])
 };
 
 export const SPLENDOR_DUEL_ICONS: Record<string, IconObject> = {
@@ -183,7 +218,7 @@ export function getSplendorDuelCardDefinition(
         const discount = color === 'pearl' ? 0 : (bonuses[color] || 0);
         const effectiveCost = Math.max(0, amt - discount);
 
-        // When we know the player's hand, show "cost ▶ shortfall": how many of this
+        // When we know the player's hand, show "cost → shortfall": how many of this
         // colour they still need after permanent bonuses + spendable tokens of that
         // colour. Gold is deliberately NOT counted. If they have none of it (no bonus,
         // no tokens), just show the raw cost.
@@ -193,7 +228,7 @@ export function getSplendorDuelCardDefinition(
             const spendable = tokens[color] || 0;
             if (discount > 0 || spendable > 0) {
                 const shortfall = Math.max(0, amt - discount - spendable);
-                value = `${amt} ▶ ${shortfall}`;
+                value = `${amt} → ${shortfall}`;
             }
             opacity = 1;
         }
@@ -212,11 +247,12 @@ export function getSplendorDuelCardDefinition(
     // Subtitle can hold crowns if any
     const subtitleVal = card.crowns === 1 ? 'c' : card.crowns === 2 ? 'cc' : undefined;
 
-    // Footer text for abilities
-    let footerText = '';
-    if (card.ability) {
-        footerText = card.ability.toUpperCase().replace('_', ' ');
-    }
+    // Footer text for abilities (short labels per DESIGN_GUIDE §10.5)
+    const footerText = card.ability === 'extra_turn' ? 'EXTRA TURN'
+        : card.ability === 'take_matching' ? 'MATCHING'
+        : card.ability === 'steal' ? 'STEAL'
+        : card.ability === 'take_privilege' ? 'PRIVILEGE'
+        : '';
 
     return {
         id: card.id,
@@ -244,7 +280,7 @@ export function getSplendorDuelCardDefinition(
             text: footerText,
             align: 'center',
             verticalAlign: 'center',
-            size: 0.7,
+            size: 1.15,
             background: 'panelBg'
         } : undefined
     };

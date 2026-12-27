@@ -4,7 +4,14 @@
 
 import { describe, it } from 'mocha';
 import { strict as assert } from 'assert';
-import { SplendorDuelGameState as GameState, GameStatus, TokenColor, Card, RoyalCard } from '../../rules/splendorduel/SplendorDuelGameState';
+import {
+    SplendorDuelGameState as GameState,
+    GameStatus,
+    TokenColor,
+    Card,
+    validateTokenLine,
+    computeCardPayment
+} from '../../rules/splendorduel/SplendorDuelGameState';
 import { GameRuleTest } from '../GameRuleTest';
 
 describe('Splendor Duel Game Logic', () => {
@@ -453,17 +460,125 @@ describe('Splendor Duel Game Logic', () => {
                 const nextData = mockedGame.get_data();
                 assert.strictEqual(nextData.status, GameStatus.GameOver);
                 assert.strictEqual(nextData.winnerId, 'alice');
+                assert.ok(nextData.winInfo && nextData.winInfo.condition === 'crowns');
+                assert.ok(nextData.lastMove && nextData.lastMove.type === 'purchase' && nextData.lastMove.card?.id === 'CHEAP');
+                assert.ok(nextData.lastMove?.won && nextData.lastMove.won.condition === 'crowns');
+            });
+        });
+
+        describe('Structured Moves, Helpers, Rehydration & Hidden Info', () => {
+            it('should record structured moves in log and preserve card details across extra turn & win', () => {
+                const players = ['alice', 'bob'];
+                const game = new GameState(players);
+                game.start_game('alice');
+
+                const data = game.get_data();
+                assert.ok(data.gameId && data.gameId.length > 0, 'gameId should be set on start');
+                assert.strictEqual(data.log.length, 1);
+                assert.strictEqual(data.log[0].type, 'start');
+
+                data.players['alice'].tokens = { blue: 0, white: 0, green: 0, black: 0, red: 0, pearl: 0, gold: 1 };
+                const extraCard: Card = {
+                    id: 'EX-1', level: 1, color: 'blue', points: 1, crowns: 0,
+                    bonus_color: 'blue', bonus_count: 1, ability: 'extra_turn', cost: { gold: 1 }
+                };
+                data.pyramid[1][0] = extraCard;
+
+                const mocked = GameState.from_data(data, players);
+                mocked.purchase_card('alice', 'EX-1');
+                const next = mocked.get_data();
+
+                assert.strictEqual(next.lastMove?.type, 'purchase');
+                assert.strictEqual(next.lastMove?.card?.id, 'EX-1', 'Extra turn should annotate purchase, not overwrite it');
+                assert.strictEqual(next.lastMove?.extraTurn, true);
+                assert.strictEqual(next.log.length, 2);
+            });
+
+            it('should never leak blind-reserved card details in lastMove or log', () => {
+                const players = ['alice', 'bob'];
+                const game = new GameState(players);
+                game.start_game('alice');
+
+                const data = game.get_data();
+                let goldCoord: [number, number] | null = null;
+                for (let r = 0; r < 5 && !goldCoord; r++) {
+                    for (let c = 0; c < 5 && !goldCoord; c++) {
+                        if (data.board[r][c] === 'gold') goldCoord = [r, c];
+                    }
+                }
+                assert.ok(goldCoord, 'Board should have gold');
+
+                const mocked = GameState.from_data(data, players);
+                mocked.reserve_card('alice', null, 2, goldCoord!);
+                const next = mocked.get_data();
+
+                assert.strictEqual(next.lastMove?.type, 'reserve');
+                assert.strictEqual(next.lastMove?.reservedBlind, true);
+                assert.strictEqual(next.lastMove?.reservedLevel, 2);
+                assert.strictEqual(next.lastMove?.reservedCard, undefined, 'Blind reserved card must never appear in lastMove');
+                assert.strictEqual(next.players['alice'].reserved.length, 1);
+                const secretId = next.players['alice'].reserved[0].id;
+                assert.strictEqual(JSON.stringify(next.log).includes(secretId), false, 'Blind reserved card id must not appear in log');
+            });
+
+            it('should rehydrate legacy saves missing gameId, log, and winInfo', () => {
+                const players = ['alice', 'bob'];
+                const game = new GameState(players);
+                game.start_game('alice');
+                const legacy: any = game.get_data();
+                delete legacy.gameId;
+                delete legacy.log;
+                delete legacy.winInfo;
+
+                const rehydrated = GameState.from_data(legacy, players);
+                const out = rehydrated.get_data();
+                assert.ok(out.gameId, 'Rehydrated state should receive default gameId');
+                assert.ok(Array.isArray(out.log) && out.log.length === 1, 'Rehydrated state should seed log from lastMove');
+                assert.strictEqual(out.winInfo, null);
+            });
+
+            it('should keep validateTokenLine and computeCardPayment in agreement with engine rules', () => {
+                const players = ['alice', 'bob'];
+                const game = new GameState(players);
+                game.start_game('alice');
+                const data = game.get_data();
+                data.board[0][0] = 'blue';
+                data.board[0][1] = 'blue';
+                data.board[0][2] = 'blue';
+                data.board[0][3] = 'gold';
+                data.board[1][2] = 'red';
+
+                // Valid 3-same line triggers privilege
+                const same3 = validateTokenLine(data.board, [[0, 0], [0, 1], [0, 2]]);
+                assert.strictEqual(same3.valid, true);
+                assert.strictEqual(same3.triggersPrivilege, true);
+                assert.strictEqual(same3.privilegeReason, 'three_same');
+
+                // Invalid bent line rejected by helper and engine alike
+                const bent = validateTokenLine(data.board, [[0, 1], [0, 2], [1, 2]]);
+                assert.strictEqual(bent.valid, false);
+                const mocked = GameState.from_data(data, players);
+                assert.throws(() => mocked.take_tokens('alice', [[0, 1], [0, 2], [1, 2]]));
+
+                // Payment helper agrees with engine on joker precondition
+                const wildCard: Card = {
+                    id: 'W1', level: 1, color: 'wild', points: 1, crowns: 0,
+                    bonus_color: 'wild', bonus_count: 1, ability: null, cost: { red: 1 }
+                };
+                const noBonusPay = computeCardPayment(wildCard, {}, { red: 1 });
+                assert.strictEqual(noBonusPay.canAfford, true);
+                assert.strictEqual(noBonusPay.jokerOk, false);
             });
         });
     });
 
     describe('Type B: SplendorDuel Integration Tests (Multiplayr Room Simulation)', () => {
-        it('should execute full turn cycle: take tokens, reserve, buy', () => {
+        it('should execute full turn cycle and populate structured props without leaking secrets', () => {
             const dueltest = new GameRuleTest('splendorduel', 1); // 2 players total: Host (0) and Client (1)
 
             // 1. Start Game
             dueltest.invokeHostMethod('startGame');
-            
+
             const state = dueltest.getHostData('gameState');
             const p0 = state.playerIds[0]; // Host ID
             const p1 = dueltest.getPlayerClientId(0); // Client ID
@@ -497,6 +612,28 @@ describe('Splendor Duel Game Logic', () => {
             // Turn should swap to the other player
             const nextState = dueltest.getHostData('gameState');
             assert.strictEqual(nextState.data.currentPlayerId, passiveId, 'Turn should pass to the other player');
+            assert.strictEqual(nextState.data.lastMove.type, 'take_tokens');
+            assert.strictEqual(nextState.data.log.length, 2);
+
+            // 3. Passive player reserves blind from deck 1 with a gold token
+            let goldCoord: [number, number] | null = null;
+            for (let r = 0; r < 5 && !goldCoord; r++) {
+                for (let c = 0; c < 5 && !goldCoord; c++) {
+                    if (nextState.data.board[r][c] === 'gold') goldCoord = [r, c];
+                }
+            }
+            assert.ok(goldCoord, 'Should find a gold token on board');
+            if (passiveId === p0) {
+                dueltest.invokeHostMethod('reserveCard', null, 1, goldCoord);
+            } else {
+                dueltest.invokeClientMethod(0, 'reserveCard', null, 1, goldCoord);
+            }
+
+            const afterReserve = dueltest.getHostData('gameState');
+            assert.strictEqual(afterReserve.data.lastMove.type, 'reserve');
+            assert.strictEqual(afterReserve.data.lastMove.reservedBlind, true);
+            assert.strictEqual(afterReserve.data.lastMove.reservedCard, undefined);
+            assert.strictEqual(afterReserve.data.players[passiveId].reserved.length, 1);
         });
     });
 });

@@ -64,7 +64,180 @@ export interface PlayerState {
     crossed6th: boolean;
 }
 
+export type MoveType =
+    | 'start'
+    | 'privilege'
+    | 'replenish'
+    | 'take_tokens'
+    | 'reserve'
+    | 'purchase'
+    | 'take_matching'
+    | 'steal'
+    | 'royal'
+    | 'discard';
+
+export interface WinInfo {
+    condition: 'prestige' | 'crowns' | 'single_color';
+    value: number;
+    color?: TokenColor;
+}
+
+export interface MoveRecord {
+    moveId: number;
+    type?: MoveType;
+    playerId: string;
+    desc: string;
+    tokens?: TokenColor[];
+    coords?: [number, number][];
+    filledCoords?: [number, number][];
+    filledCount?: number;
+    isForced?: boolean;
+    card?: Card;                 // the card involved (e.g. purchased) for rich rendering
+    assignedColor?: TokenColor;  // joker's assigned colour, if any
+    fromReserve?: boolean;
+    slot?: { level: 1 | 2 | 3; index: number };
+    reservedCard?: Card;         // a publicly-reserved pyramid card (safe to reveal)
+    reservedLevel?: number;      // the level of a reserved card (both pyramid and blind)
+    reservedBlind?: boolean;     // true when reserved face-down from a deck (hidden card)
+    goldCoord?: [number, number];
+    royal?: RoyalCard;
+    stealColor?: TokenColor;
+    discarded?: TokenColor[];
+    opponentPrivilege?: boolean;
+    opponentPrivilegeReason?: 'three_same' | 'two_pearls' | 'replenish';
+    extraTurn?: boolean;
+    gainedPrivilege?: boolean;
+    abilityIgnored?: 'take_matching' | 'steal';
+    triggeredRoyalCount?: number;
+    triggeredDiscard?: boolean;
+    won?: WinInfo;
+}
+
+export interface LineCheckResult {
+    valid: boolean;
+    reason: string;
+    tokens: TokenColor[];
+    triggersPrivilege: boolean;
+    privilegeReason?: 'three_same' | 'two_pearls';
+}
+
+/** Pure helper shared by engine and view: validates a 1-3 token line on the 5x5 board. */
+export function validateTokenLine(
+    board: (TokenColor | null)[][],
+    coords: [number, number][]
+): LineCheckResult {
+    if (coords.length === 0) {
+        return { valid: false, reason: 'Select 1 to 3 tokens', tokens: [], triggersPrivilege: false };
+    }
+    if (coords.length > 3) {
+        return { valid: false, reason: 'Must select between 1 and 3 tokens', tokens: [], triggersPrivilege: false };
+    }
+
+    const tokens: TokenColor[] = [];
+    for (const [r, c] of coords) {
+        if (r < 0 || r >= 5 || c < 0 || c >= 5) {
+            return { valid: false, reason: 'Invalid board coordinates', tokens: [], triggersPrivilege: false };
+        }
+        const t = board[r] && board[r][c];
+        if (!t) {
+            return { valid: false, reason: 'Cannot take tokens from empty spaces', tokens: [], triggersPrivilege: false };
+        }
+        if (t === 'gold') {
+            return { valid: false, reason: 'Cannot take Gold tokens with the take tokens action', tokens: [], triggersPrivilege: false };
+        }
+        tokens.push(t);
+    }
+
+    if (coords.length > 1) {
+        const sorted = [...coords].sort((p1, p2) => p1[0] - p2[0] || p1[1] - p2[1]);
+        const [r1, c1] = sorted[0];
+        const [r2, c2] = sorted[1];
+        const dr = r2 - r1;
+        const dc = c2 - c1;
+
+        if (Math.abs(dr) > 1 || Math.abs(dc) > 1 || (dr === 0 && dc === 0)) {
+            return { valid: false, reason: 'Tokens must be adjacent', tokens, triggersPrivilege: false };
+        }
+
+        if (coords.length === 3) {
+            const [r3, c3] = sorted[2];
+            const dr2 = r3 - r2;
+            const dc2 = c3 - c2;
+            if (dr !== dr2 || dc !== dc2) {
+                return {
+                    valid: false,
+                    reason: 'Tokens must form an uninterrupted straight line (horizontal, vertical, or diagonal)',
+                    tokens,
+                    triggersPrivilege: false
+                };
+            }
+        }
+    }
+
+    const pearlCount = tokens.filter(t => t === 'pearl').length;
+    let triggersPrivilege = false;
+    let privilegeReason: 'three_same' | 'two_pearls' | undefined;
+    if (tokens.length === 3 && tokens.every(t => t === tokens[0])) {
+        triggersPrivilege = true;
+        privilegeReason = 'three_same';
+    } else if (pearlCount === 2) {
+        triggersPrivilege = true;
+        privilegeReason = 'two_pearls';
+    }
+
+    return { valid: true, reason: '', tokens, triggersPrivilege, privilegeReason };
+}
+
+export interface CardPaymentResult {
+    canAfford: boolean;
+    jokerOk: boolean;
+    reason: string;
+    spend: Record<TokenColor, number>;
+    goldNeeded: number;
+}
+
+/** Pure helper shared by engine and view: computes token spend & affordability for a card. */
+export function computeCardPayment(
+    card: Card,
+    bonuses: Partial<Record<TokenColor, number>>,
+    tokens: Partial<Record<TokenColor, number>>
+): CardPaymentResult {
+    const spend: Record<TokenColor, number> = {
+        blue: 0, white: 0, green: 0, black: 0, red: 0, pearl: 0, gold: 0
+    };
+    const hasAnyBonus = Object.values(bonuses).some(c => (c || 0) > 0);
+    const jokerOk = card.color !== 'wild' || hasAnyBonus;
+
+    let goldNeeded = 0;
+    for (const cKey in card.cost) {
+        const color = cKey as TokenColor;
+        const cardCost = card.cost[color] || 0;
+        const discount = color === 'pearl' ? 0 : (bonuses[color] || 0);
+        const effectiveCost = Math.max(0, cardCost - discount);
+        if (effectiveCost > 0) {
+            const owned = tokens[color] || 0;
+            if (owned >= effectiveCost) {
+                spend[color] = effectiveCost;
+            } else {
+                spend[color] = owned;
+                goldNeeded += effectiveCost - owned;
+            }
+        }
+    }
+    spend.gold = goldNeeded;
+    const ownedGold = tokens.gold || 0;
+    const canAfford = goldNeeded <= ownedGold;
+    const reason = !jokerOk
+        ? 'Own at least one coloured bonus card before buying a Joker'
+        : !canAfford
+            ? `Need ${goldNeeded - ownedGold} more token${goldNeeded - ownedGold === 1 ? '' : 's'} or Gold`
+            : '';
+
+    return { canAfford, jokerOk, reason, spend, goldNeeded };
+}
+
 export interface GameStateData {
+    gameId: string;
     status: GameStatus;
     actionPhase: ActionPhase;
     playerIds: string[];
@@ -85,17 +258,10 @@ export interface GameStateData {
     privilegesAboveBoard: number;
     players: Record<string, PlayerState>;
     winnerId: string | null;
+    winInfo: WinInfo | null;
     extraTurnPending: boolean;
-    lastMove: {
-        playerId: string;
-        desc: string;
-        moveId: number;
-        card?: Card;                 // the card involved (e.g. purchased) for rich rendering
-        assignedColor?: TokenColor;  // joker's assigned colour, if any
-        reservedCard?: Card;         // a publicly-reserved pyramid card (safe to reveal)
-        reservedLevel?: number;      // the level of a reserved card (both pyramid and blind)
-        reservedBlind?: boolean;     // true when reserved face-down from a deck (hidden card)
-    } | null;
+    lastMove: MoveRecord | null;
+    log: MoveRecord[];
     pendingAbilityInfo: {
         ability: 'take_matching' | 'steal';
         cardId: string;
@@ -221,6 +387,7 @@ export class SplendorDuelGameState {
     constructor(playerIds: string[]) {
         this.playerIds = [...playerIds];
         this.data = {
+            gameId: '',
             status: GameStatus.Lobby,
             actionPhase: 'Normal',
             playerIds: [...playerIds],
@@ -233,8 +400,10 @@ export class SplendorDuelGameState {
             privilegesAboveBoard: 3,
             players: {},
             winnerId: null,
+            winInfo: null,
             extraTurnPending: false,
             lastMove: null,
+            log: [],
             pendingAbilityInfo: null,
             pendingRoyalCount: 0,
             moveCounter: 0
@@ -243,7 +412,14 @@ export class SplendorDuelGameState {
 
     public static from_data(data: GameStateData, playerIds: string[]): SplendorDuelGameState {
         const state = new SplendorDuelGameState(playerIds);
-        state.data = JSON.parse(JSON.stringify(data)); // Deep clone
+        const cloned = JSON.parse(JSON.stringify(data)); // Deep clone
+        // Safe defaults for rehydrating older saved sessions
+        if (!cloned.gameId) cloned.gameId = 'sd-legacy';
+        if (!Array.isArray(cloned.log)) {
+            cloned.log = cloned.lastMove ? [JSON.parse(JSON.stringify(cloned.lastMove))] : [];
+        }
+        if (cloned.winInfo === undefined) cloned.winInfo = null;
+        state.data = cloned;
         return state;
     }
 
@@ -256,8 +432,15 @@ export class SplendorDuelGameState {
             throw new Error('Splendor Duel requires exactly 2 players');
         }
 
+        this.data.gameId = `sd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
         this.data.status = GameStatus.Active;
         this.data.actionPhase = 'Normal';
+        this.data.winnerId = null;
+        this.data.winInfo = null;
+        this.data.extraTurnPending = false;
+        this.data.pendingAbilityInfo = null;
+        this.data.pendingRoyalCount = 0;
+        this.data.log = [];
         this.data.currentPlayerId = firstPlayer || this.playerIds[Math.floor(Math.random() * 2)];
 
         // Setup player states
@@ -323,11 +506,7 @@ export class SplendorDuelGameState {
         // Setup Royals
         this.data.royalsPool = shuffle(ROYALS_DB);
 
-        this.data.lastMove = {
-            playerId: this.data.currentPlayerId,
-            desc: 'started the game',
-            moveId: ++this.data.moveCounter
-        };
+        this.log_move(this.data.currentPlayerId, 'started the game', { type: 'start' });
     }
 
     // Optional Action 1: Spend Privilege to take 1 non-gold token
@@ -357,7 +536,11 @@ export class SplendorDuelGameState {
         this.data.board[r][c] = null;
         pState.tokens[token]++;
 
-        this.log_move(playerId, `spent a Privilege scroll to take 1 ${gemName(token)}`);
+        this.log_move(playerId, `spent a Privilege scroll to take 1 ${gemName(token)}`, {
+            type: 'privilege',
+            tokens: [token],
+            coords: [[r, c]]
+        });
     }
 
     // Optional Action 2: Replenish the board from the bag
@@ -371,13 +554,13 @@ export class SplendorDuelGameState {
 
         // Refill empty spots along the spiral
         const shuffledBag = shuffle(this.data.bag);
-        let filledCount = 0;
+        const filledCoords: [number, number][] = [];
 
         for (const [r, c] of SPIRAL_COORDINATES) {
             if (shuffledBag.length === 0) break;
             if (this.data.board[r][c] === null) {
                 this.data.board[r][c] = shuffledBag.pop()!;
-                filledCount++;
+                filledCoords.push([r, c]);
             }
         }
         this.data.bag = shuffledBag;
@@ -386,7 +569,14 @@ export class SplendorDuelGameState {
         const opponentId = this.get_opponent_id(playerId);
         this.award_privilege_scroll(opponentId);
 
-        this.log_move(playerId, `${isForced ? 'was forced to replenish' : 'replenished'} the board with ${filledCount} tokens; opponent gains 1 Privilege`);
+        this.log_move(playerId, `${isForced ? 'was forced to replenish' : 'replenished'} the board with ${filledCoords.length} tokens; opponent gains 1 Privilege`, {
+            type: 'replenish',
+            filledCoords,
+            filledCount: filledCoords.length,
+            isForced,
+            opponentPrivilege: true,
+            opponentPrivilegeReason: 'replenish'
+        });
     }
 
     // Mandatory Action A: Take 1, 2, or 3 adjacent tokens in a straight line
@@ -394,51 +584,13 @@ export class SplendorDuelGameState {
         this.validate_active_player(playerId);
         this.validate_action_phase('Normal');
 
-        if (coords.length === 0 || coords.length > 3) {
-            throw new Error('Must select between 1 and 3 tokens');
+        const check = validateTokenLine(this.data.board, coords);
+        if (!check.valid) {
+            throw new Error(check.reason);
         }
+        const tokens = check.tokens;
 
-        // 1. Validate that all selected board cells are occupied by non-Gold tokens
-        const tokens: TokenColor[] = [];
-        for (const [r, c] of coords) {
-            if (r < 0 || r >= 5 || c < 0 || c >= 5) {
-                throw new Error('Invalid board coordinates');
-            }
-            const t = this.data.board[r][c];
-            if (!t) {
-                throw new Error('Cannot take tokens from empty spaces');
-            }
-            if (t === 'gold') {
-                throw new Error('Cannot take Gold tokens with the take tokens action');
-            }
-            tokens.push(t);
-        }
-
-        // 2. Validate geometric adjacency / straight line
-        if (coords.length > 1) {
-            // Sort points by row, then by col to simplify vector direction checking
-            const sorted = [...coords].sort((p1, p2) => p1[0] - p2[0] || p1[1] - p2[1]);
-            const [r1, c1] = sorted[0];
-            const [r2, c2] = sorted[1];
-
-            const dr = r2 - r1;
-            const dc = c2 - c1;
-
-            if (Math.abs(dr) > 1 || Math.abs(dc) > 1 || (dr === 0 && dc === 0)) {
-                throw new Error('Tokens must be adjacent');
-            }
-
-            if (coords.length === 3) {
-                const [r3, c3] = sorted[2];
-                const dr2 = r3 - r2;
-                const dc2 = c3 - c2;
-                if (dr !== dr2 || dc !== dc2) {
-                    throw new Error('Tokens must form an uninterrupted straight line (horizontal, vertical, or diagonal)');
-                }
-            }
-        }
-
-        // 3. Take tokens and empty spaces
+        // Take tokens and empty spaces
         const pState = this.data.players[playerId];
         for (const [r, c] of coords) {
             const token = this.data.board[r][c]!;
@@ -446,26 +598,15 @@ export class SplendorDuelGameState {
             this.data.board[r][c] = null;
         }
 
-        // 4. Penalty Check:
+        // Penalty Check:
         // - if you take 3 of the same colour OR 2 Pearls, your opponent takes 1 Privilege
         const opponentId = this.get_opponent_id(playerId);
-        const pearlCount = tokens.filter(t => t === 'pearl').length;
-
-        let triggersPenalty = false;
+        const triggersPenalty = check.triggersPrivilege;
         let penaltyReason = '';
-
-        if (tokens.length === 3) {
-            const firstColor = tokens[0];
-            const allSameColor = tokens.every(t => t === firstColor);
-            if (allSameColor) {
-                triggersPenalty = true;
-                penaltyReason = `took 3 matching ${gemName(firstColor)} tokens`;
-            }
-        }
-
-        if (pearlCount === 2) {
-            triggersPenalty = true;
-            penaltyReason = (penaltyReason ? penaltyReason + ' and ' : '') + 'took 2 Pearl tokens';
+        if (check.privilegeReason === 'three_same') {
+            penaltyReason = `took 3 matching ${gemName(tokens[0])} tokens`;
+        } else if (check.privilegeReason === 'two_pearls') {
+            penaltyReason = 'took 2 Pearl tokens';
         }
 
         if (triggersPenalty) {
@@ -474,7 +615,13 @@ export class SplendorDuelGameState {
 
         const tokensDesc = tokens.map(t => gemName(t)).join(', ');
         const penaltyMsg = triggersPenalty ? `; opponent gains 1 Privilege (${penaltyReason})` : '';
-        this.log_move(playerId, `took ${tokens.length} tokens [${tokensDesc}] from the board${penaltyMsg}`);
+        this.log_move(playerId, `took ${tokens.length} tokens [${tokensDesc}] from the board${penaltyMsg}`, {
+            type: 'take_tokens',
+            tokens: [...tokens],
+            coords: coords.map(([r, c]) => [r, c] as [number, number]),
+            opponentPrivilege: triggersPenalty || undefined,
+            opponentPrivilegeReason: check.privilegeReason
+        });
 
         this.complete_mandatory_action(playerId);
     }
@@ -508,6 +655,7 @@ export class SplendorDuelGameState {
 
         // Reserve card target checking: must provide EITHER a cardId (pyramid) OR deckLevel (blind)
         let reservedCard: Card | null = null;
+        let reservedSlot: { level: 1 | 2 | 3; index: number } | undefined;
 
         if (cardId) {
             // Find in pyramid
@@ -527,6 +675,7 @@ export class SplendorDuelGameState {
             }
 
             reservedCard = this.data.pyramid[foundLevel][foundIndex]!;
+            reservedSlot = { level: foundLevel, index: foundIndex };
 
             // Remove from pyramid and replace
             this.data.pyramid[foundLevel][foundIndex] = this.data.decks[foundLevel].pop() || null;
@@ -555,12 +704,21 @@ export class SplendorDuelGameState {
         if (cardId) {
             // Pyramid reserve: the card was face-up, so it is safe to reveal in the log.
             this.log_move(playerId, `took 1 Gold and reserved ${cardDesc}`, {
+                type: 'reserve',
+                tokens: ['gold'],
+                goldCoord: [gr, gc],
+                coords: [[gr, gc]],
+                slot: reservedSlot,
                 reservedCard: { ...reservedCard },
                 reservedLevel: reservedCard.level
             });
         } else {
             // Blind deck reserve: the card is hidden — only reveal its level.
             this.log_move(playerId, `took 1 Gold and reserved ${cardDesc}`, {
+                type: 'reserve',
+                tokens: ['gold'],
+                goldCoord: [gr, gc],
+                coords: [[gr, gc]],
                 reservedBlind: true,
                 reservedLevel: deckLevel as number
             });
@@ -625,37 +783,12 @@ export class SplendorDuelGameState {
             }
         }
 
-        // 3. Cost calculation and affordability check
-        const bonuses = this.calculate_player_bonuses(playerId);
-        const costToPay: Partial<Record<TokenColor, number>> = {};
-
-        let goldNeeded = 0;
-        const requiredTokensToSpend: Record<TokenColor, number> = {
-            blue: 0, white: 0, green: 0, black: 0, red: 0, pearl: 0, gold: 0
-        };
-
-        for (const cKey in card.cost) {
-            const color = cKey as TokenColor;
-            const cardCost = card.cost[color] || 0;
-            const discount = color === 'pearl' ? 0 : (bonuses[color] || 0); // no pearl bonuses exist
-            const effectiveCost = Math.max(0, cardCost - discount);
-
-            if (effectiveCost > 0) {
-                costToPay[color] = effectiveCost;
-                const owned = pState.tokens[color] || 0;
-                if (owned >= effectiveCost) {
-                    requiredTokensToSpend[color] = effectiveCost;
-                } else {
-                    requiredTokensToSpend[color] = owned;
-                    goldNeeded += (effectiveCost - owned);
-                }
-            }
-        }
-
-        if (goldNeeded > pState.tokens['gold']) {
+        // 3. Cost calculation and affordability check (shared pure helper)
+        const payment = computeCardPayment(card, ownedBonusesCount, pState.tokens);
+        if (!payment.canAfford) {
             throw new Error('You cannot afford this card');
         }
-        requiredTokensToSpend['gold'] = goldNeeded;
+        const requiredTokensToSpend = payment.spend;
 
         // 4. Pay tokens (spent tokens go back into the bag, NOT the board)
         for (const cKey in requiredTokensToSpend) {
@@ -690,8 +823,11 @@ export class SplendorDuelGameState {
         const source = isFromPyramid ? 'pyramid' : 'reserve';
         const jokerDesc = card.color === 'wild' ? ` (assigned: ${gemName(jokerColor)})` : '';
         this.log_move(playerId, `purchased card ${cardId} from ${source}${jokerDesc}`, {
+            type: 'purchase',
             card: { ...card },
-            assignedColor: card.color === 'wild' ? jokerColor : undefined
+            assignedColor: card.color === 'wild' ? jokerColor : undefined,
+            fromReserve: !isFromPyramid,
+            slot: isFromPyramid && pLevel !== null && pIndex !== -1 ? { level: pLevel, index: pIndex } : undefined
         });
 
         // 9. Resolve immediate card ability (if any)
@@ -731,14 +867,14 @@ export class SplendorDuelGameState {
             case 'extra_turn':
                 // Chaining extra turns: simply set flag to true (resolved in end of turn)
                 this.data.extraTurnPending = true;
-                this.log_move(playerId, `triggered an Extra Turn ability`);
+                this.annotate_last_move({ extraTurn: true });
                 this.check_crown_crossings(playerId);
                 break;
 
             case 'take_privilege':
                 // Take 1 privilege scroll automatically
                 this.award_privilege_scroll(playerId);
-                this.log_move(playerId, `triggered Take Privilege ability`);
+                this.annotate_last_move({ gainedPrivilege: true });
                 this.check_crown_crossings(playerId);
                 break;
 
@@ -763,7 +899,7 @@ export class SplendorDuelGameState {
                 }
 
                 if (!hasTokenOnBoard) {
-                    this.log_move(playerId, `matching token ability ignored: no ${gemName(matchingColor)} tokens on the board`);
+                    this.annotate_last_move({ abilityIgnored: 'take_matching' });
                     this.check_crown_crossings(playerId);
                 } else {
                     // Switch to pending ability phase so player can choose which token to take
@@ -789,7 +925,7 @@ export class SplendorDuelGameState {
                 }
 
                 if (stealableColors.length === 0) {
-                    this.log_move(playerId, `steal ability ignored: opponent has no stealable tokens`);
+                    this.annotate_last_move({ abilityIgnored: 'steal' });
                     this.check_crown_crossings(playerId);
                 } else {
                     // Switch to pending ability phase so player can choose what color to steal
@@ -830,7 +966,11 @@ export class SplendorDuelGameState {
         oppState.tokens[color]--;
         this.data.players[playerId].tokens[color]++;
 
-        this.log_move(playerId, `stole 1 ${gemName(color)} token from opponent`);
+        this.log_move(playerId, `stole 1 ${gemName(color)} token from opponent`, {
+            type: 'steal',
+            stealColor: color,
+            tokens: [color]
+        });
 
         // Clear ability phase and check crowns
         this.data.status = GameStatus.Active;
@@ -866,7 +1006,11 @@ export class SplendorDuelGameState {
         this.data.board[r][c] = null;
         this.data.players[playerId].tokens[targetColor]++;
 
-        this.log_move(playerId, `took 1 matching ${gemName(targetColor)} token from the board`);
+        this.log_move(playerId, `took 1 matching ${gemName(targetColor)} token from the board`, {
+            type: 'take_matching',
+            tokens: [targetColor],
+            coords: [[r, c]]
+        });
 
         // Clear ability phase and check crowns
         this.data.status = GameStatus.Active;
@@ -904,7 +1048,7 @@ export class SplendorDuelGameState {
                 this.data.actionPhase = 'SelectRoyal';
                 // Accumulate pending royal counts
                 this.data.pendingRoyalCount += pendingRoyals;
-                this.log_move(playerId, `reached a crown milestone (${crowns} crowns) and must choose ${pendingRoyals} Royal card(s)`);
+                this.annotate_last_move({ triggeredRoyalCount: pendingRoyals });
             }
         } else {
             this.complete_mandatory_action(playerId);
@@ -929,7 +1073,10 @@ export class SplendorDuelGameState {
         const pState = this.data.players[playerId];
         pState.royals.push(royal);
 
-        this.log_move(playerId, `claimed Royal card ${royalId} (+${royal.points} prestige)`);
+        this.log_move(playerId, `claimed Royal card ${royalId} (+${royal.points} prestige)`, {
+            type: 'royal',
+            royal: { ...royal }
+        });
 
         // Decrease pending royal selections
         this.data.pendingRoyalCount--;
@@ -964,13 +1111,13 @@ export class SplendorDuelGameState {
         switch (card.ability) {
             case 'extra_turn':
                 this.data.extraTurnPending = true;
-                this.log_move(playerId, `triggered an Extra Turn ability`);
+                this.annotate_last_move({ extraTurn: true });
                 this.check_next_royal_or_complete(playerId);
                 break;
 
             case 'take_privilege':
                 this.award_privilege_scroll(playerId);
-                this.log_move(playerId, `triggered Take Privilege ability`);
+                this.annotate_last_move({ gainedPrivilege: true });
                 this.check_next_royal_or_complete(playerId);
                 break;
 
@@ -984,7 +1131,7 @@ export class SplendorDuelGameState {
                 }
 
                 if (stealableColors.length === 0) {
-                    this.log_move(playerId, `steal ability ignored: opponent has no stealable tokens`);
+                    this.annotate_last_move({ abilityIgnored: 'steal' });
                     this.check_next_royal_or_complete(playerId);
                 } else {
                     // Go to Steal phase, but keep track of remaining pending royals
@@ -1018,13 +1165,12 @@ export class SplendorDuelGameState {
 
     // Finishes a mandatory action, triggers discard gating, and ends the turn
     private complete_mandatory_action(playerId: string) {
-        const pState = this.data.players[playerId];
         const totalTokens = this.calculate_player_tokens_count(playerId);
 
         if (totalTokens > 10) {
             this.data.status = GameStatus.PendingDiscard;
             this.data.actionPhase = 'Discard';
-            this.log_move(playerId, `must discard down to 10 tokens (currently holds ${totalTokens})`);
+            this.annotate_last_move({ triggeredDiscard: true });
         } else {
             this.end_turn(playerId);
         }
@@ -1061,7 +1207,10 @@ export class SplendorDuelGameState {
         }
 
         const discardDesc = colorsToDiscard.map(c => gemName(c)).join(', ');
-        this.log_move(playerId, `discarded ${colorsToDiscard.length} tokens [${discardDesc}]`);
+        this.log_move(playerId, `discarded ${colorsToDiscard.length} tokens [${discardDesc}]`, {
+            type: 'discard',
+            discarded: [...colorsToDiscard]
+        });
 
         // Clear discard phase and end turn
         this.data.status = GameStatus.Active;
@@ -1076,8 +1225,11 @@ export class SplendorDuelGameState {
         if (victory.won) {
             this.data.status = GameStatus.GameOver;
             this.data.winnerId = playerId;
+            this.data.winInfo = victory.info || null;
             this.data.actionPhase = 'Normal';
-            this.log_move(playerId, `WON the game! (${victory.reason})`);
+            if (victory.info) {
+                this.annotate_last_move({ won: victory.info });
+            }
             return;
         }
 
@@ -1087,11 +1239,9 @@ export class SplendorDuelGameState {
         if (this.data.extraTurnPending) {
             this.data.extraTurnPending = false;
             // Current player retains active turn!
-            // this.log_move(playerId, `starts their Extra Turn`);
         } else {
             const nextPlayer = this.get_opponent_id(playerId);
             this.data.currentPlayerId = nextPlayer;
-            // this.log_move(nextPlayer, `starts their turn`);
         }
 
         this.data.status = GameStatus.Active;
@@ -1099,19 +1249,31 @@ export class SplendorDuelGameState {
     }
 
     // Victory Check details
-    public check_victory_for_player(playerId: string): { won: boolean; reason: string } {
+    public check_victory_for_player(playerId: string): { won: boolean; reason: string; info?: WinInfo } {
         const prestige = this.calculate_player_prestige(playerId);
         const crowns = this.calculate_player_crowns(playerId);
         const maxSingleColorPrestige = this.calculate_max_single_color_prestige(playerId);
 
         if (prestige >= 20) {
-            return { won: true, reason: `${prestige} Prestige points reached (Condition 1)` };
+            return {
+                won: true,
+                reason: `${prestige} Prestige points reached (Condition 1)`,
+                info: { condition: 'prestige', value: prestige }
+            };
         }
         if (crowns >= 10) {
-            return { won: true, reason: `${crowns} Crowns reached (Condition 2)` };
+            return {
+                won: true,
+                reason: `${crowns} Crowns reached (Condition 2)`,
+                info: { condition: 'crowns', value: crowns }
+            };
         }
-        if (maxSingleColorPrestige.points >= 10) {
-            return { won: true, reason: `10+ Prestige points (${maxSingleColorPrestige.points}) reached on a single color group [${maxSingleColorPrestige.color}] (Condition 3)` };
+        if (maxSingleColorPrestige.points >= 10 && maxSingleColorPrestige.color !== 'none') {
+            return {
+                won: true,
+                reason: `10+ Prestige points (${maxSingleColorPrestige.points}) reached on a single color group [${maxSingleColorPrestige.color}] (Condition 3)`,
+                info: { condition: 'single_color', value: maxSingleColorPrestige.points, color: maxSingleColorPrestige.color }
+            };
         }
 
         return { won: false, reason: '' };
@@ -1215,13 +1377,27 @@ export class SplendorDuelGameState {
         return this.playerIds.find(pid => pid !== playerId) || '';
     }
 
-    private log_move(playerId: string, desc: string, extra?: { card?: Card; assignedColor?: TokenColor; reservedCard?: Card; reservedLevel?: number; reservedBlind?: boolean }) {
-        this.data.lastMove = {
+    private log_move(playerId: string, desc: string, extra?: Partial<Omit<MoveRecord, 'playerId' | 'desc' | 'moveId'>>) {
+        const entry: MoveRecord = {
             playerId,
             desc,
             moveId: ++this.data.moveCounter,
             ...(extra || {})
         };
+        this.data.lastMove = entry;
+        if (!Array.isArray(this.data.log)) this.data.log = [];
+        this.data.log.push(entry);
+    }
+
+    private annotate_last_move(patch: Partial<MoveRecord>) {
+        if (!this.data.lastMove) return;
+        Object.assign(this.data.lastMove, patch);
+        if (Array.isArray(this.data.log) && this.data.log.length > 0) {
+            const tail = this.data.log[this.data.log.length - 1];
+            if (tail.moveId === this.data.lastMove.moveId) {
+                Object.assign(tail, patch);
+            }
+        }
     }
 
     // Check if player is stuck (cannot legally make any mandatory action)
