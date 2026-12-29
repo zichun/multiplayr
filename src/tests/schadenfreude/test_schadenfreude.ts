@@ -15,7 +15,8 @@ import {
     getDealConfig,
     rankTrick,
     applyToPlate,
-    plateTotal
+    plateTotal,
+    legalCardIdsFor
 } from '../../rules/schadenfreude/SchadenfreudeGameState';
 import { GameRuleTest } from '../GameRuleTest';
 
@@ -292,6 +293,52 @@ describe('Seconds, Please! (Schadenfreude) Game Logic', () => {
                 const g = new GameState(['a', 'b', 'c']);
                 g.start_game();
                 assert.throws(() => g.next_round(), /not over/);
+            });
+        });
+
+        describe('Structured Moves, Deep Clones, Rehydration & Helpers', () => {
+            it('sets gameId, deep-clones state data, and rehydrates legacy saves safely', () => {
+                const g = new GameState(['a', 'b', 'c']);
+                g.start_game('a');
+                const d = g.get_data();
+                assert.ok(d.gameId && d.gameId.length > 0, 'gameId set on start');
+                assert.strictEqual(d.lastMove?.kind, 'start');
+                assert.strictEqual(d.lastMove?.round, 1);
+
+                // Mutating returned snapshot must not mutate live engine state (host prop-diff safety)
+                d.players.a.hand.pop();
+                assert.strictEqual(g.get_data().players.a.hand.length, 12);
+
+                // Legacy save without gameId rehydrates cleanly
+                const legacy: any = g.get_data();
+                delete legacy.gameId;
+                const rehydrated = GameState.from_data(legacy, ['a', 'b', 'c']);
+                assert.ok(rehydrated.get_data().gameId, 'legacy save receives default gameId');
+            });
+
+            it('records takenCards on trick lastMove and agrees with legalCardIdsFor helper', () => {
+                const r5 = c('berry', 5), g3 = c('mint', 3), r9 = c('berry', 9), r7 = c('berry', 7);
+                const g = mockPlay({
+                    a: [r5, c('mint', 1)],
+                    b: [g3, c('lemon', 2)],
+                    c: [r9, c('lemon', 3)],
+                    d: [r7, c('lemon', 4)]
+                });
+                g.play_card('a', r5.id);
+                const d1 = g.get_data();
+                assert.deepStrictEqual(
+                    g.get_legal_card_ids('b').sort(),
+                    legalCardIdsFor(d1.players.b.hand, d1.leadSuit).sort()
+                );
+                g.play_card('b', g3.id);
+                g.play_card('c', r9.id);
+                g.play_card('d', r7.id);
+                g.finish_trick();
+
+                const d2 = g.get_data();
+                assert.strictEqual(d2.lastMove?.kind, 'trick');
+                assert.strictEqual(d2.lastMove?.playerId, 'd');
+                assert.deepStrictEqual((d2.lastMove?.takenCards || []).map(x => x.id).sort(), [g3.id, r7.id].sort());
             });
         });
     });

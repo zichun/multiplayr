@@ -244,7 +244,6 @@ export const PyramidSlot: React.FC<{
                         <PlayingCard
                             card={getSplendorDuelCardDefinition(ghost.card, {})}
                             width="115px"
-                            height="155px"
                             customIcons={SPLENDOR_DUEL_ICONS}
                         />
                     </div>
@@ -401,7 +400,7 @@ export const MoveLine: React.FC<{
                             <div className={`sd-jewel-card level-${move.reservedCard.level} color-${move.reservedCard.color || 'gray'} sd-log-card`}>
                                 <PlayingCard
                                     card={getSplendorDuelCardDefinition(move.reservedCard, {})}
-                                    width="80px"
+                                    width="88px"
                                     customIcons={SPLENDOR_DUEL_ICONS}
                                 />
                             </div>
@@ -426,7 +425,7 @@ export const MoveLine: React.FC<{
                             <div className={`sd-jewel-card level-${move.card.level} color-${move.card.color || 'gray'} sd-log-card`}>
                                 <PlayingCard
                                     card={getSplendorDuelCardDefinition(move.card, {})}
-                                    width="80px"
+                                    width="88px"
                                     customIcons={SPLENDOR_DUEL_ICONS}
                                 />
                             </div>

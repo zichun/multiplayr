@@ -12,6 +12,7 @@
  */
 
 import { CardDefinition, Palette, IconObject } from '../../client/lib/card-renderer/types';
+import { box, dot, makeIcon, path } from '../../client/lib/card-renderer/authoring';
 
 // ==========================================
 // 1. Color Palettes (Soft Pastel Variations)
@@ -239,16 +240,16 @@ export const SPLENDOR_SHARED_ICONS: Record<string, IconObject> = {
             { id: 'g_inner', type: 'rectangle', x: 50, y: 50, scaleX: 0.28, scaleY: 0.28, rotation: 45, fill: '#f6d32d' }
         ]
     },
-    gem_wild: {
-        id: 'gem_wild',
-        name: 'Joker',
-        layers: [
-            { id: 'w1', type: 'circle', x: 50, y: 50, scaleX: 0.8, scaleY: 0.8, fill: '#fca1a1' },
-            { id: 'w2', type: 'circle', x: 50, y: 50, scaleX: 0.6, scaleY: 0.6, fill: '#a1e3cd' },
-            { id: 'w3', type: 'circle', x: 50, y: 50, scaleX: 0.4, scaleY: 0.4, fill: '#fcf8cf' },
-            { id: 'w4', type: 'circle', x: 50, y: 50, scaleX: 0.2, scaleY: 0.2, fill: '#c5b3e6' }
-        ]
-    },
+    // Prismatic 5-facet wildcard gem (Ruby, Sapphire, Emerald, Onyx, Gold around a bright crystal core)
+    gem_wild: makeIcon('gem_wild', [
+        path('M 50 50 L 50 10 L 84 36 Z', '#e0433f'),
+        path('M 50 50 L 84 36 L 72 82 Z', '#2f93c2'),
+        path('M 50 50 L 72 82 L 28 82 Z', '#2eb87a'),
+        path('M 50 50 L 28 82 L 16 36 Z', '#7a5fb0'),
+        path('M 50 50 L 16 36 L 50 10 Z', '#f2b705'),
+        path('M 50 32 L 66 44 L 60 64 L 40 64 L 34 44 Z', '#ffffff'),
+        path('M 50 40 L 59 47 L 55 58 L 45 58 L 41 47 Z', '#f5effc')
+    ]),
 
     // --- FAINT ART SILHOUETTE ICONS (Faint Colored Circle + Solid White Silhouette) ---
     gem_blue_silhouette: {
@@ -308,21 +309,12 @@ export const SPLENDOR_SHARED_ICONS: Record<string, IconObject> = {
             { id: 'p_base', type: 'circle', x: 50, y: 50, scaleX: 0.75, scaleY: 0.75, fill: '#ffffff' }
         ]
     },
-    gem_wild_silhouette: {
-        id: 'gem_wild_silhouette',
-        name: 'Joker Silhouette',
-        layers: [
-            // Watermark: faint circle + a white jester-hat silhouette
-            { id: 'bg', type: 'circle', x: 50, y: 50, scaleX: 1.6, scaleY: 1.6, fill: 'primary', opacity: 0.22 },
-            { id: 'pt_l', type: 'triangle', x: 30, y: 49, scaleX: 0.22, scaleY: 0.56, rotation: -26, fill: '#ffffff' },
-            { id: 'pt_r', type: 'triangle', x: 70, y: 49, scaleX: 0.22, scaleY: 0.56, rotation: 26, fill: '#ffffff' },
-            { id: 'pt_c', type: 'triangle', x: 50, y: 47, scaleX: 0.26, scaleY: 0.62, rotation: 0, fill: '#ffffff' },
-            { id: 'band', type: 'rectangle', x: 50, y: 66, scaleX: 0.66, scaleY: 0.14, fill: '#ffffff' },
-            { id: 'bell_c', type: 'circle', x: 50, y: 27, scaleX: 0.1, scaleY: 0.1, fill: '#ffffff' },
-            { id: 'bell_l', type: 'circle', x: 23, y: 33, scaleX: 0.09, scaleY: 0.09, fill: '#ffffff' },
-            { id: 'bell_r', type: 'circle', x: 77, y: 33, scaleX: 0.09, scaleY: 0.09, fill: '#ffffff' }
-        ]
-    },
+    // Watermark: faint circle + crisp white 5-point prismatic crystal matching gem_wild_bonus
+    gem_wild_silhouette: makeIcon('gem_wild_silhouette', [
+        { id: 'bg', type: 'circle', x: 50, y: 50, scaleX: 1.6, scaleY: 1.6, fill: 'primary', opacity: 0.22 },
+        path('M 50 18 L 62 36 L 82 40 L 68 56 L 72 78 L 50 68 L 28 78 L 32 56 L 18 40 L 38 36 Z', '#ffffff'),
+        path('M 50 36 L 61 45 L 57 59 L 43 59 L 39 45 Z', 'primary', { opacity: 0.35 })
+    ]),
     star_silhouette: {
         id: 'star_silhouette',
         name: 'Star Silhouette',
@@ -447,35 +439,33 @@ export const SPLENDOR_SHARED_ICONS: Record<string, IconObject> = {
             { id: 'p1', type: 'circle', x: 50, y: 50, scaleX: 0.52, scaleY: 0.52, fill: 'primary' }
         ]
     },
-    gem_wild_bonus: {
-        id: 'gem_wild_bonus', name: 'Joker Bonus',
-        layers: [
-            // White coin + a multi-colour jester hat (three belled points) = "wild / joker"
-            { id: 'disc', type: 'circle', x: 50, y: 50, scaleX: 1.9, scaleY: 1.9, fill: '#ffffff' },
-            { id: 'pt_l', type: 'triangle', x: 30, y: 49, scaleX: 0.22, scaleY: 0.56, rotation: -26, fill: '#e0433f' },
-            { id: 'pt_r', type: 'triangle', x: 70, y: 49, scaleX: 0.22, scaleY: 0.56, rotation: 26, fill: '#3d9dc4' },
-            { id: 'pt_c', type: 'triangle', x: 50, y: 47, scaleX: 0.26, scaleY: 0.62, rotation: 0, fill: '#2eb87a' },
-            { id: 'band', type: 'rectangle', x: 50, y: 66, scaleX: 0.66, scaleY: 0.14, fill: '#3a2b4d' },
-            { id: 'bell_c', type: 'circle', x: 50, y: 27, scaleX: 0.1, scaleY: 0.1, fill: '#f6c026' },
-            { id: 'bell_l', type: 'circle', x: 23, y: 33, scaleX: 0.09, scaleY: 0.09, fill: '#f6c026' },
-            { id: 'bell_r', type: 'circle', x: 77, y: 33, scaleX: 0.09, scaleY: 0.09, fill: '#f6c026' }
-        ]
-    },
+    // White coin + crisp 5-facet prismatic gem wheel (unmistakably "any gem colour")
+    gem_wild_bonus: makeIcon('gem_wild_bonus', [
+        dot(50, 50, 47.5, '#ffffff'),
+        path('M 50 50 L 50 14 L 83 38 Z', '#e0433f'),
+        path('M 50 50 L 83 38 L 71 79 Z', '#2f93c2'),
+        path('M 50 50 L 71 79 L 29 79 Z', '#2eb87a'),
+        path('M 50 50 L 29 79 L 17 38 Z', '#7a5fb0'),
+        path('M 50 50 L 17 38 L 50 14 Z', '#f2b705'),
+        path('M 50 34 L 65 45 L 59 62 L 41 62 L 35 45 Z', '#ffffff'),
+        dot(50, 50, 6.5, '#6c5ce7')
+    ]),
 
     // --- OTHERS ---
-    // Flat, modern crown: one solid silhouette — three sharp points with deep V-notches
-    // over a straight base — in a two-tone amber (light left face, darker right flank),
-    // matching the reference. No jewels/band; reads cleanly at glyph sizes.
-    crown: {
-        id: 'crown',
-        name: 'Crown',
-        layers: [
-            { id: 'cr_light', type: 'bezier', x: 0, y: 0, scaleX: 1, scaleY: 1, fill: '#ff9d21', customPath: 'M 12 84 L 88 84 L 88 20 L 66 52 L 50 30 L 34 52 L 12 20 Z' },
-            { id: 'cr_shade', type: 'bezier', x: 0, y: 0, scaleX: 1, scaleY: 1, fill: '#f07d00', customPath: 'M 50 30 L 66 52 L 88 20 L 88 84 L 50 84 Z' }
-        ]
-    },
+    // Flared 3-point royal crown with tall center peak, pearl finials, and jewelled band.
+    crown: makeIcon('crown', [
+        path('M 20 73 L 12 32 L 34 51 L 50 22 L 66 51 L 88 32 L 80 73 Z', '#f6b928'),
+        path('M 50 22 L 66 51 L 88 32 L 80 73 L 50 73 Z', '#e39610'),
+        dot(50, 19, 7, '#ffd766'),
+        dot(13, 30, 6, '#ffd766'),
+        dot(87, 30, 6, '#e39610'),
+        path('M 20 76 L 80 76 L 80 88 L 20 88 Z', '#c9780a'),
+        dot(50, 82, 3.8, '#fff4cc'),
+        dot(33, 82, 3, '#ffd766'),
+        dot(67, 82, 3, '#ffd766')
+    ]),
 
-    // Solid flat badge glyphs (prestige / privilege), matching the crown icon style.
+    // Solid flat badge glyph (prestige), matching the crown icon style.
     star: {
         id: 'star',
         name: 'Star',
@@ -483,16 +473,26 @@ export const SPLENDOR_SHARED_ICONS: Record<string, IconObject> = {
             { id: 'star_shape', type: 'bezier', x: 0, y: 0, scaleX: 1, scaleY: 1, fill: '#ffce4d', customPath: 'M 50 8 L 63 37 L 94 37 L 69 57 L 79 88 L 50 68 L 21 88 L 31 57 L 6 37 L 37 37 Z' }
         ]
     },
-    scroll: {
-        id: 'scroll',
-        name: 'Scroll',
-        layers: [
-            { id: 'sc_body', type: 'rectangle', x: 50, y: 50, scaleX: 0.5, scaleY: 0.64, fill: '#f4e4c1' },
-            { id: 'sc_top', type: 'rectangle', x: 50, y: 20, scaleX: 0.6, scaleY: 0.12, fill: '#c79a3f' },
-            { id: 'sc_bottom', type: 'rectangle', x: 50, y: 80, scaleX: 0.6, scaleY: 0.12, fill: '#c79a3f' },
-            { id: 'sc_ribbon', type: 'rectangle', x: 50, y: 50, scaleX: 0.54, scaleY: 0.1, fill: '#d64545' }
-        ]
-    },
+
+    // Rolled parchment privilege scroll with connected cylinders, crimson ribbon, and wax seal.
+    scroll: makeIcon('scroll', [
+        box(50, 50, 52, 58, '#f6e7c4'),
+        box(69, 50, 14, 58, '#e6cfa0'),
+        // Top connected roller with curled end-caps
+        box(50, 20, 64, 15, '#c99338'),
+        dot(18, 20, 7.5, '#b37d24'),
+        dot(82, 20, 7.5, '#d9a74c'),
+        dot(82, 20, 3.2, '#7d5418'),
+        // Bottom connected roller with curled end-caps
+        box(50, 80, 64, 15, '#c99338'),
+        dot(18, 80, 7.5, '#b37d24'),
+        dot(82, 80, 7.5, '#d9a74c'),
+        dot(82, 80, 3.2, '#7d5418'),
+        // Crimson ribbon & wax seal
+        box(50, 50, 56, 10, '#d64545'),
+        dot(50, 50, 11.5, '#c42f2f'),
+        dot(50, 50, 5.2, '#ffd166')
+    ]),
     lock: {
         id: 'lock',
         name: 'Lock',

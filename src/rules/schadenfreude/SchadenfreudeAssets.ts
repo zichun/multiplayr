@@ -8,6 +8,7 @@
  */
 
 import { CardDefinition, Palette, IconObject, IconLayer } from '../../client/lib/card-renderer/types';
+import { box, dot, makeIcon, path } from '../../client/lib/card-renderer/authoring';
 import { CardSuit, Card, formatValue } from './SchadenfreudeGameState';
 
 export interface TreatStyle {
@@ -126,7 +127,7 @@ export const TREAT_ICONS: Record<string, IconObject> = {
             CUT('dot_1', 'circle', 50, 50, 0.22, 0.22)
         ]
     },
-    // Tummy icon for the meter / logo: a round plate with a fork.
+    // Tummy icon for the meter / logo: a round plate.
     treat_plate: {
         id: 'treat_plate',
         name: 'Plate',
@@ -136,7 +137,43 @@ export const TREAT_ICONS: Record<string, IconObject> = {
             L('well', 'circle', 50, 50, 1.24, 1.24),
             L('cake', 'circle', 50, 50, 0.7, 0.7, 0, 'secondary')
         ]
-    }
+    },
+
+    // --- UI glyphs (zero emoji anywhere in views/rules/tables) ---
+    trophy: makeIcon('trophy', [
+        // Handles
+        dot(24, 34, 13, '#e5a922'),
+        dot(24, 34, 7, 'background'),
+        dot(76, 34, 13, '#e5a922'),
+        dot(76, 34, 7, 'background'),
+        // Cup body + rim
+        path('M 26 16 L 74 16 L 70 46 C 68 58 60 64 50 64 C 40 64 32 58 30 46 Z', '#f2bd33'),
+        box(50, 18, 52, 8, '#ffd766'),
+        // Stem + base
+        box(50, 71, 12, 16, '#d99816'),
+        path('M 30 88 L 36 78 L 64 78 L 70 88 Z', '#c9860d'),
+        // Center sparkle
+        path('M 50 28 L 54 37 L 63 39 L 55 44 L 58 53 L 50 48 L 42 53 L 45 44 L 37 39 L 46 37 Z', '#fff5cc')
+    ]),
+    warning: makeIcon('warning', [
+        path('M 50 12 L 90 86 L 10 86 Z', 'primary'),
+        box(50, 49, 10, 26, 'background'),
+        dot(50, 72, 6, 'background')
+    ]),
+    check: makeIcon('check', [
+        path('M 12 52 L 26 38 L 42 54 L 76 18 L 90 32 L 42 82 Z', 'primary')
+    ]),
+    cross: makeIcon('cross', [
+        box(50, 50, 16, 84, 'primary', 45),
+        box(50, 50, 16, 84, 'primary', -45)
+    ]),
+    twins: makeIcon('twins', [
+        // Two overlapping rounded treat cards with a sparkle burst
+        path('M 16 24 L 56 24 L 56 76 L 16 76 Z', 'primary'),
+        path('M 42 20 L 84 20 L 84 74 L 42 74 Z', 'background'),
+        path('M 46 24 L 84 24 L 84 76 L 46 76 Z', 'primary'),
+        path('M 50 34 L 54 46 L 66 50 L 54 54 L 50 66 L 46 54 L 34 50 L 46 46 Z', 'background')
+    ])
 };
 
 // ==========================================

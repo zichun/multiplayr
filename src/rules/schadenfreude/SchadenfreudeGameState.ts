@@ -98,10 +98,15 @@ export interface LastMove {
     desc: string;
     moveId: number;
     card?: Card;
+    takenCards?: Card[];    // cards added to the trick winner's plate (before twin cancellation)
     cancelled?: number;     // number of cards cancelled by this trick
+    round?: number;         // 1-indexed round number for start / round events
+    bustedIds?: string[];   // players who went over 40 on gameover
+    winnerId?: string | null;
 }
 
 export interface GameStateData {
+    gameId: string;
     status: Phase;
     playerIds: string[];
     numPlayers: number;
@@ -184,6 +189,14 @@ export function plateTotal(plate: Card[]): number {
     return plate.reduce((s, c) => s + c.value, 0);
 }
 
+/** Pure helper shared by engine and view: legal card ids given a hand and current lead suit. */
+export function legalCardIdsFor(hand: Card[], leadSuit: Suit | null): number[] {
+    if (leadSuit && hand.some(c => c.suit === leadSuit)) {
+        return hand.filter(c => c.suit === leadSuit || c.suit === 'wild').map(c => c.id);
+    }
+    return hand.map(c => c.id);
+}
+
 /**
  * Pick the trick winner: the second-highest card among lead-suit + Rainbow cards
  * (or the only one when there is just one). Exported for testing/preview.
@@ -228,6 +241,7 @@ export class SchadenfreudeGameState {
         const players: Record<string, PlayerState> = {};
         playerIds.forEach(id => { players[id] = SchadenfreudeGameState.freshPlayer(); });
         this.data = {
+            gameId: '',
             status: Phase.Lobby,
             playerIds: [...playerIds],
             numPlayers: playerIds.length,
@@ -258,12 +272,14 @@ export class SchadenfreudeGameState {
 
     public static from_data(data: GameStateData, playerIds: string[]): SchadenfreudeGameState {
         const g = new SchadenfreudeGameState(playerIds);
-        g.data = { ...data };
+        const cloned = JSON.parse(JSON.stringify(data));
+        if (!cloned.gameId) cloned.gameId = 'sf-legacy';
+        g.data = cloned;
         return g;
     }
 
     public get_data(): GameStateData {
-        return { ...this.data };
+        return JSON.parse(JSON.stringify(this.data));
     }
 
     public set_rng(rng: () => number) {
@@ -286,6 +302,7 @@ export class SchadenfreudeGameState {
         if (n < 3 || n > 5) {
             throw new Error('Seconds, Please! needs 3 to 5 players.');
         }
+        this.data.gameId = `sf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
         this.data.round = 0;
         this.data.trickHistory = [];
         this.data.bustedIds = [];
@@ -300,6 +317,7 @@ export class SchadenfreudeGameState {
             kind: 'start',
             playerId: leader,
             desc: 'A new picnic begins',
+            round: 1,
             moveId: ++this.data.moveCounter
         };
     }
@@ -307,7 +325,8 @@ export class SchadenfreudeGameState {
     private deal_round(leader: string, reason: 'random' | 'lowest') {
         const n = this.playerIds.length;
         const cfg = getDealConfig(n);
-        const deck = shuffle(buildDeck(n), this.rng);
+        // Shuffle before assigning ids so card ids never leak suit/value ordering (DEVELOPER_GUIDE §3.5).
+        const deck = shuffle(buildDeck(n), this.rng).map((card, idx) => ({ ...card, id: idx }));
 
         this.playerIds.forEach((id, i) => {
             const p = this.data.players[id];
@@ -344,11 +363,7 @@ export class SchadenfreudeGameState {
         if (this.data.currentPlayerId !== playerId) return [];
         const p = this.data.players[playerId];
         if (!p) return [];
-        const lead = this.data.leadSuit;
-        if (lead && p.hand.some(c => c.suit === lead)) {
-            return p.hand.filter(c => c.suit === lead || c.suit === 'wild').map(c => c.id);
-        }
-        return p.hand.map(c => c.id);
+        return legalCardIdsFor(p.hand, this.data.leadSuit);
     }
 
     public play_card(playerId: string, cardId: number) {
@@ -447,6 +462,7 @@ export class SchadenfreudeGameState {
                 ? `takes the trick — ${cancelled / 2} twin pair${cancelled > 2 ? 's' : ''} cancelled`
                 : 'takes the trick',
             moveId: ++this.data.moveCounter,
+            takenCards: taken.map(c => ({ ...c })),
             cancelled
         };
 
@@ -484,6 +500,7 @@ export class SchadenfreudeGameState {
                 kind: 'round',
                 playerId: null,
                 desc: `Round ${this.data.round + 1} scored`,
+                round: this.data.round + 1,
                 moveId: ++this.data.moveCounter
             };
         }
@@ -520,6 +537,8 @@ export class SchadenfreudeGameState {
         this.data.lastMove = {
             kind: 'gameover',
             playerId: this.data.winnerId,
+            winnerId: this.data.winnerId,
+            bustedIds: [...busted],
             desc: 'The picnic is over',
             moveId: ++this.data.moveCounter
         };
@@ -536,6 +555,7 @@ export class SchadenfreudeGameState {
             kind: 'start',
             playerId: leader,
             desc: `Round ${this.data.round + 1} begins`,
+            round: this.data.round + 1,
             moveId: ++this.data.moveCounter
         };
     }

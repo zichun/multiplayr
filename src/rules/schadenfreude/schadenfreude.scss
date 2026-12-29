@@ -1,728 +1,1092 @@
 /**
- * schadenfreude.scss - "Seconds, Please!" — flat minimalist pastel skin, matching
- * Cat in the Box (hairline borders, soft radii, no hard offset shadows).
- * Everything game-specific is scoped under `.sf-root` (or an `sf-` class).
+ * schadenfreude.scss — Flat minimalist pastel "dessert picnic" skin for
+ * "Seconds, Please!" (DESIGN_GUIDE §4.1).
+ *
+ * White rounded panels with 1px hairline borders, raspberry house colour,
+ * pastel treat cards and tiles with dark hue-matched inks, selection as a ring
+ * without layout shift. Motion: newly dealt hand cards and served trick cards
+ * animate in once (never starting at opacity 0), 4-stage trick resolution
+ * (rank -> sort -> collapse -> fade), bumping tummy/plate numbers, and portaled
+ * victory confetti. Everything is strictly scoped under `.sf-*` and disabled
+ * under `prefers-reduced-motion: reduce`.
  */
 
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap');
+
 $ink: #3a2f45;
-$muted: #8a7f99;
+$muted: #7f7490;
 $line: #ece4ef;
+$line-soft: #f3edf5;
 $panel: #ffffff;
-$accent: #b0527a;      // raspberry
+$soft: #f8f4fa;
+$accent: #b0527a;        // raspberry house colour
+$accent-dark: #943d63;
 $accent-soft: #fbeaf1;
-$danger: #e0554f;
-$good: #3fa77c;
+$amber-bg: #fef3d6;
+$amber-ink: #7a5600;
+$danger: #d94848;
+$good: #2f966a;
+$r: 16px;
+$spring: cubic-bezier(.2, .9, .3, 1.3);
 
-.sf-waiting {
-    background: $accent-soft;
-    color: $accent;
-    padding: 14px;
-    border-radius: 12px;
-    font-weight: 700;
-    text-align: center;
-    margin-top: 18px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+// ---------------------------------------------------------------------------
+// Keyframes (entrances never start at opacity 0 — DESIGN_GUIDE §6.1)
+// ---------------------------------------------------------------------------
+
+@keyframes sf-rise {
+  0% { transform: translateY(8px); }
+  100% { transform: none; }
 }
 
-.sf-lobby-warn {
-    color: $danger;
-    font-weight: 700;
-    text-align: center;
-    margin-top: 20px;
+@keyframes sf-deal {
+  0% { transform: translateY(-12px) rotate(-3deg); }
+  100% { transform: none; }
 }
 
-// ---- Treat glyph chips ------------------------------------------------------
-.sf-chip {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 auto;
-    vertical-align: middle;
-
-    .expressive-vector-icon { width: 100%; height: 100%; display: block; }
+@keyframes sf-play-in {
+  0% { transform: translateY(20px) scale(.86); }
+  70% { transform: translateY(-3px) scale(1.03); }
+  100% { transform: none; }
 }
 
-// ---- Treat cards (mono tile, big number, bottom-right watermark) -----------
-// Same scoped layout recipe as Cat in the Box's `.cat-card`.
-.sf-card {
-    display: inline-flex;
-
-    .playing-card-face.face-front {
-        display: block !important;
-        position: relative;
-        padding: 0 !important;
-        overflow: hidden;
-    }
-
-    .card-art-region {
-        position: absolute;
-        inset: 0;
-        margin: 0;
-        z-index: 1;
-        overflow: hidden;
-    }
-    .card-art-frame {
-        background: transparent !important;
-        border: none !important;
-        border-radius: 0 !important;
-        overflow: visible;
-    }
-    .card-art-content {
-        position: absolute;
-        width: 100%;
-        height: 71%;
-        right: -22%;
-        bottom: -12%;
-        top: auto;
-        left: auto;
-
-        .expressive-vector-icon {
-            max-width: none;
-            max-height: none;
-            width: 100%;
-            height: 100%;
-            display: block;
-        }
-    }
-
-    .card-header-region {
-        position: absolute;
-        inset: 0;
-        min-height: 0;
-        padding: 0;
-        background: transparent !important;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 2;
-    }
-    .card-header-text {
-        flex: none;
-        align-items: center;
-        justify-content: center;
-    }
-    .card-header-title {
-        font-size: 12em !important;
-        font-weight: 900;
-        text-transform: none;
-        letter-spacing: -0.04em;
-        line-height: 1;
-        overflow: visible;
-    }
-    .card-header-meta { display: none; }
-
-    // Rainbow wilds: soft multi-stop gradient on the face.
-    &.sf-suit-wild .playing-card-face.face-front {
-        background: linear-gradient(160deg, #fbd0dc 0%, #fbe9b0 30%, #c9eedc 60%, #cfdcf7 85%, #e6d3f6 100%) !important;
-    }
+@keyframes sf-pop-in {
+  0% { transform: scale(.72); }
+  70% { transform: scale(1.1); }
+  100% { transform: none; }
 }
 
-// ---- Arena ------------------------------------------------------------------
-.sf-root {
-    font-family: 'Outfit', 'Inter', sans-serif;
-    color: $ink;
-
-    .section-label {
-        font-size: 0.72em;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 1px;
-        color: $muted;
-        margin-top: 4px;
-    }
-
-    .phase-note {
-        color: $muted;
-        font-size: 0.9em;
-        margin: 8px 0;
-
-        &.turn-note { color: $accent; font-weight: 700; }
-    }
-
-    .primary-btn {
-        min-height: 46px;
-        padding: 0 22px;
-        border-radius: 14px;
-        border: none;
-        background: $accent;
-        color: #fff;
-        font-weight: 800;
-        font-size: 0.95em;
-        cursor: pointer;
-        transition: transform 0.12s, filter 0.12s;
-        margin-top: 8px;
-
-        &:hover { transform: translateY(-2px); filter: brightness(1.05); }
-    }
-
-    .ghost-btn {
-        min-height: 46px;
-        padding: 0 22px;
-        border-radius: 14px;
-        border: 1px solid $line;
-        background: #fff;
-        color: $muted;
-        font-weight: 700;
-        font-size: 0.95em;
-        cursor: pointer;
-        margin-top: 8px;
-
-        &:hover { background: #f7f3f9; }
-    }
-
-    .sf-dot {
-        flex: 0 0 auto;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 1.15em;
-        height: 1.15em;
-        vertical-align: middle;
-
-        svg { width: 100%; height: 100%; }
-    }
-
-    .sf-lead-tag {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        font-size: 0.95em;
-        font-weight: 800;
-        padding: 3px 10px 3px 6px;
-        border-radius: 999px;
-        text-transform: none;
-        letter-spacing: 0;
-
-        &.sf-lead-open { background: #f1edf4; color: $muted; padding-left: 10px; }
-        .sf-chip { background: rgba(255, 255, 255, 0.7); border-radius: 50%; padding: 1px; }
-    }
+@keyframes sf-bump {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.3); }
+  100% { transform: scale(1); }
 }
 
-.sf-arena {
-    padding: 12px 14px 28px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    max-width: 860px;
-    margin: 0 auto;
-
-    .arena-topline {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-
-        .round-pill, .phase-pill {
-            font-size: 0.82em;
-            font-weight: 700;
-            padding: 5px 12px;
-            border-radius: 999px;
-            letter-spacing: 0.4px;
-        }
-        .round-pill { background: #f1edf4; color: $muted; }
-        .phase-pill { background: $accent-soft; color: $accent; text-transform: uppercase; margin-left: auto; }
-    }
-
-    .sf-trick-label {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-    }
-
-    // ---- Current trick ----
-    .trick-zone {
-        background: $panel;
-        border: 1px solid $line;
-        border-radius: 16px;
-        padding: 8px 12px 12px;
-        min-height: 118px;
-        display: flex;
-        align-items: center;
-
-        .trick-empty { color: $muted; font-size: 0.9em; width: 100%; text-align: center; }
-
-        .trick-plays {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 12px;
-            justify-content: safe center;
-            width: 100%;
-            transition: opacity 0.35s ease;
-
-            // Taken cards slide together into a pile; discards drop away.
-            &.collapsing {
-                flex-wrap: nowrap;
-                justify-content: center;
-
-                .trick-play {
-                    margin-left: -40px;
-                    transform: rotate(-3deg);
-                    &:first-child { margin-left: 0; }
-                    &:nth-child(even) { transform: rotate(4deg); }
-                    &.is-discarded { opacity: 0; transform: translateY(16px) scale(0.85); }
-                }
-                .trick-play-name, .tp-tag { opacity: 0; }
-            }
-
-            &.fading { opacity: 0; }
-        }
-
-        .trick-play {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 3px;
-            transition: transform 0.45s cubic-bezier(0.4, 0, 0.2, 1),
-                margin 0.45s cubic-bezier(0.4, 0, 0.2, 1),
-                opacity 0.4s ease;
-
-            &.is-winner {
-                z-index: 2;
-                animation: sf-winner-pulse 0.6s ease-in-out infinite alternate;
-            }
-            &.is-taken { transform: translateY(-6px); }
-            &.is-discarded { opacity: 0.55; }
-            &.is-cancel .sf-card { animation: sf-twin-wobble 0.35s ease-in-out infinite alternate; }
-
-            .tp-tag {
-                height: 18px;
-                display: flex;
-                align-items: flex-end;
-                transition: opacity 0.3s ease;
-            }
-            .tp-rank {
-                font-size: 0.66em;
-                font-weight: 800;
-                padding: 1px 7px;
-                border-radius: 999px;
-                background: #f1edf4;
-                color: $muted;
-                text-transform: uppercase;
-                letter-spacing: 0.4px;
-
-                &.rank-win { background: $accent; color: #fff; }
-                &.rank-take { background: #e3f5ec; color: $good; }
-                &.rank-pop { background: #fde7e6; color: $danger; }
-            }
-
-            .trick-play-name {
-                font-size: 0.72em;
-                font-weight: 700;
-                max-width: 64px;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-                transition: opacity 0.3s ease;
-            }
-        }
-    }
-
-    // ---- Hand ----
-    .phase-controls {
-        background: $panel;
-        border: 1px solid $line;
-        border-radius: 16px;
-        padding: 12px 14px;
-
-        .phase-title {
-            font-weight: 800;
-            font-size: 1.02em;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-
-            .ph-hint {
-                font-size: 0.7em;
-                font-weight: 700;
-                color: $muted;
-                text-transform: uppercase;
-                letter-spacing: 0.5px;
-            }
-        }
-    }
-
-    .hand-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 7px;
-        padding: 10px 4px 4px;
-        justify-content: safe center;
-
-        .hand-card {
-            flex: 0 0 auto;
-            transition: opacity 0.2s, filter 0.2s;
-
-            &.is-illegal { opacity: 0.38; filter: saturate(0.5); }
-        }
-    }
-
-    .sf-play-bar {
-        display: flex;
-        gap: 10px;
-        justify-content: center;
-        flex-wrap: wrap;
-    }
-
-    // ---- Round end / game over ----
-    .round-end, .game-over {
-        background: $panel;
-        border: 1px solid $line;
-        border-radius: 16px;
-        padding: 16px 18px;
-        text-align: center;
-
-        .re-title, .go-title { font-size: 1.3em; font-weight: 900; letter-spacing: 0.5px; }
-        .re-sub { color: $muted; font-size: 0.9em; margin-top: 4px; }
-
-        .go-icon {
-            width: 72px;
-            height: 72px;
-            margin: 4px auto 8px;
-            .expressive-vector-icon { width: 100%; height: 100%; display: block; }
-        }
-        .go-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-    }
-}
-
-// Score tables (round end, game over, history).
-.sf-root .re-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin: 14px 0;
-    font-size: 0.88em;
-
-    th {
-        text-align: center;
-        color: $muted;
-        font-size: 0.82em;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        padding: 6px 4px;
-        border-bottom: 2px solid $line;
-    }
-    td {
-        padding: 8px 4px;
-        border-bottom: 1px solid $line;
-        text-align: center;
-        white-space: nowrap;
-    }
-    td:first-child, th:first-child { text-align: left; }
-
-    .neg { color: $danger; font-weight: 800; }
-    .busted-row { background: #fdeeee; }
-    .winner-row { background: #eaf7f0; }
-    .too-full {
-        margin-left: 6px;
-        font-size: 0.75em;
-        font-weight: 800;
-        color: #fff;
-        background: $danger;
-        padding: 1px 6px;
-        border-radius: 6px;
-        text-transform: uppercase;
-    }
-}
-
-// ---- Player panels ----------------------------------------------------------
-.sf-root .sf-player-panels {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-
-    .sf-player-panel {
-        flex: 1 1 220px;
-        min-width: 0;
-        background: $panel;
-        border: 1px solid $line;
-        border-radius: 14px;
-        padding: 10px 12px;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        transition: border-color 0.15s, box-shadow 0.15s;
-
-        &.active {
-            border-color: $accent;
-            box-shadow: inset 0 0 0 2px rgba(176, 82, 122, 0.3);
-        }
-
-        .pp-head {
-            display: flex;
-            align-items: center;
-            gap: 7px;
-
-            .pp-name {
-                font-weight: 800;
-                font-size: 0.92em;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-            .pp-badge {
-                font-size: 0.62em;
-                font-weight: 800;
-                text-transform: uppercase;
-                background: $accent-soft;
-                color: $accent;
-                padding: 2px 6px;
-                border-radius: 6px;
-            }
-            .pp-hand {
-                margin-left: auto;
-                font-size: 0.72em;
-                font-weight: 700;
-                color: $muted;
-                white-space: nowrap;
-            }
-        }
-
-        .pp-plate {
-            display: flex;
-            align-items: flex-start;
-            gap: 8px;
-
-            .pp-plate-total {
-                flex: 0 0 auto;
-                font-size: 0.74em;
-                font-weight: 800;
-                color: $good;
-                padding-top: 4px;
-                min-width: 54px;
-                &.neg { color: $danger; }
-            }
-            .pp-plate-tiles {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 4px;
-                min-width: 0;
-            }
-            .pp-empty { font-size: 0.74em; color: #bdb3c6; padding-top: 4px; }
-        }
-    }
-}
-
-.sf-root .sf-plate-tile {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    height: 22px;
-    padding: 0 6px 0 3px;
-    border-radius: 7px;
-    font-size: 0.78em;
-    font-weight: 900;
-
-    .sf-chip { background: rgba(255, 255, 255, 0.75); border-radius: 50%; }
-    &.sf-suit-wild {
-        background: linear-gradient(160deg, #fbd0dc 0%, #fbe9b0 35%, #c9eedc 65%, #cfdcf7 100%) !important;
-    }
-    // Plate card about to cancel with an incoming twin.
-    &.is-pop { animation: sf-twin-wobble 0.35s ease-in-out infinite alternate; outline: 2px solid $danger; }
-}
-
-// Tummy meter: 0..48 track with the danger zone past 40.
-.sf-root .sf-meter {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-
-    .m-track {
-        position: relative;
-        flex: 1 1 auto;
-        height: 10px;
-        border-radius: 999px;
-        background: #f1edf4;
-        overflow: hidden;
-    }
-    .m-danger {
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        right: 0;
-        background: repeating-linear-gradient(45deg, #f8c9c6, #f8c9c6 3px, #fde3e1 3px, #fde3e1 6px);
-    }
-    .m-fill {
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        left: 0;
-        border-radius: 999px;
-        background: linear-gradient(90deg, #f6b6c8, $accent);
-        transition: width 0.5s ease;
-        &.over { background: $danger; }
-    }
-    .m-proj {
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        background: repeating-linear-gradient(90deg, rgba(176, 82, 122, 0.45), rgba(176, 82, 122, 0.45) 4px, transparent 4px, transparent 6px);
-        transition: left 0.4s ease, width 0.4s ease;
-        &.down { background: repeating-linear-gradient(90deg, rgba(63, 167, 124, 0.55), rgba(63, 167, 124, 0.55) 4px, transparent 4px, transparent 6px); z-index: 1; }
-        &.over { background: repeating-linear-gradient(90deg, rgba(224, 85, 79, 0.6), rgba(224, 85, 79, 0.6) 4px, transparent 4px, transparent 6px); }
-    }
-    .m-limit {
-        position: absolute;
-        top: -2px;
-        bottom: -2px;
-        width: 2px;
-        margin-left: -1px;
-        background: $danger;
-    }
-    .m-label {
-        flex: 0 0 auto;
-        font-size: 0.78em;
-        font-weight: 700;
-        white-space: nowrap;
-        min-width: 70px;
-        text-align: right;
-
-        .m-over { color: $danger; font-weight: 900; }
-        .m-max { color: $muted; margin-left: 3px; font-weight: 600; }
-    }
+@keyframes sf-blink {
+  0%, 80%, 100% { opacity: .25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-2px); }
 }
 
 @keyframes sf-winner-pulse {
-    from { transform: translateY(-2px) scale(1.0); filter: drop-shadow(0 0 2px rgba(240, 120, 170, 0.5)); }
-    to { transform: translateY(-8px) scale(1.09); filter: drop-shadow(0 0 12px rgba(240, 110, 160, 0.95)); }
+  from { transform: translateY(-2px) scale(1); filter: drop-shadow(0 0 2px rgba(240, 120, 170, .45)); }
+  to { transform: translateY(-8px) scale(1.08); filter: drop-shadow(0 0 10px rgba(240, 110, 160, .85)); }
 }
 
 @keyframes sf-twin-wobble {
-    from { transform: rotate(-5deg); }
-    to { transform: rotate(5deg); }
+  from { transform: rotate(-5deg); }
+  to { transform: rotate(5deg); }
 }
 
-// ---- History ----------------------------------------------------------------
-.sf-history {
-    padding: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-    max-width: 720px;
-    margin: 0 auto;
-
-    .history-round-title {
-        font-size: 0.74em;
-        font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 1px;
-        color: $muted;
-        border-bottom: 2px solid $line;
-        padding-bottom: 6px;
-        margin-bottom: 10px;
-    }
-
-    .setup-table-wrap { overflow-x: auto; }
-
-    .history-trick {
-        background: $panel;
-        border: 1px solid $line;
-        border-radius: 14px;
-        padding: 10px 12px;
-        margin-bottom: 10px;
-    }
-
-    .history-trick-head {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        flex-wrap: wrap;
-        margin-bottom: 8px;
-        font-size: 0.86em;
-
-        .ht-index { font-weight: 800; }
-        .sf-lead-tag { font-size: 0.82em; }
-        .ht-winner {
-            margin-left: auto;
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            font-weight: 700;
-        }
-    }
-
-    .history-trick-cards { display: flex; flex-wrap: wrap; gap: 10px; }
-
-    .ht-card {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 2px;
-
-        &.ht-discard { opacity: 0.5; }
-        .ht-card-name {
-            font-size: 0.68em;
-            font-weight: 700;
-            max-width: 52px;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-        .ht-flag {
-            font-size: 0.6em;
-            font-weight: 800;
-            text-transform: uppercase;
-            color: $good;
-            &.pop { color: $danger; }
-        }
-    }
+@keyframes sf-confetti-fall {
+  0% { transform: translate3d(0, -16px, 0) rotate(0deg); opacity: 1; }
+  100% { transform: translate3d(var(--dx, 24px), 100vh, 0) rotate(540deg); opacity: 0; }
 }
 
-// ---- Settings / rules -------------------------------------------------------
-.sf-root.settings-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 18px;
-    max-width: 320px;
-    margin: 0 auto;
+// ---------------------------------------------------------------------------
+// Top bar (lives inside gameshell header)
+// ---------------------------------------------------------------------------
+
+.sf-topbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: 'Outfit', 'Inter', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
-.sf-rules-panel {
-    padding: 18px;
+.sf-topbar-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+
+  b { display: inline-block; animation: sf-bump .35s ease; }
+  small { opacity: .7; font-weight: 600; }
+}
+
+.sf-topbar-round {
+  opacity: .8;
+  font-size: 13px;
+}
+
+// ---------------------------------------------------------------------------
+// Base & Primitives
+// ---------------------------------------------------------------------------
+
+.sf-page {
+  font-family: 'Outfit', 'Inter', sans-serif;
+  font-size: 15px;
+  line-height: 1.4;
+  color: $ink;
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 10px 12px 24px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  -webkit-tap-highlight-color: transparent;
+
+  *, *::before, *::after { box-sizing: border-box; }
+  h2, h3, p { margin: 0; }
+  h2 { font-size: 22px; font-weight: 800; line-height: 1.2; }
+  h3 { font-size: 16px; font-weight: 800; color: $ink; }
+  b, strong { font-weight: 700; }
+}
+
+.sf-panel {
+  background: $panel;
+  border: 1px solid $line;
+  border-radius: $r;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sf-muted { color: $muted; font-size: 14px; }
+.sf-small { font-size: 13px; }
+.sf-num { font-variant-numeric: tabular-nums; }
+
+.sf-bump {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  animation: sf-bump .35s ease;
+}
+
+.sf-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  vertical-align: middle;
+  .expressive-vector-icon { width: 100%; height: 100%; display: block; }
+}
+
+.sf-dots {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: $muted;
+    animation: sf-blink 1.2s ease-in-out infinite;
+    &:nth-child(2) { animation-delay: .15s; }
+    &:nth-child(3) { animation-delay: .3s; }
+  }
+}
+
+.sf-btn {
+  font: 700 14px 'Outfit', 'Inter', sans-serif;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: $soft;
+  color: $ink;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform .15s, background-color .18s, box-shadow .18s, opacity .18s;
+
+  &:hover:not(:disabled) { transform: translateY(-1px); background: #efe7f3; }
+  &:active:not(:disabled) { transform: translateY(1px) scale(.98); }
+  &:focus-visible { outline: 3px solid rgba($accent, .65); outline-offset: 2px; }
+  &:disabled { opacity: .42; cursor: default; }
+
+  &.sf-btn-primary {
+    background: $accent;
+    color: #ffffff;
+    &:hover:not(:disabled) { background: $accent-dark; }
+  }
+
+  &.sf-btn-soft {
+    background: $soft;
+    color: $ink;
+  }
+
+  &.sf-btn-ghost {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px $line;
+    &:hover:not(:disabled) { background: $soft; }
+  }
+}
+
+.sf-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+
+// ---------------------------------------------------------------------------
+// Lobby
+// ---------------------------------------------------------------------------
+
+.sf-lobby {
+  max-width: 620px;
+}
+
+.sf-lobby-hero {
+  background: $panel;
+  border: 1px solid $line;
+  border-radius: $r;
+  padding: 20px 18px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.sf-hero-treats {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sf-hero-treat {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: $soft;
+  animation: sf-rise .35s $spring backwards;
+
+  &.is-tall {
+    width: 56px;
+    height: 56px;
+    background: linear-gradient(160deg, #fbd0dc 0%, #fbe9b0 35%, #c9eedc 70%, #cfdcf7 100%);
+  }
+}
+
+.sf-lobby-roster {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.sf-roster-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: $panel;
+  border: 1px solid $line;
+  border-radius: 999px;
+  padding: 5px 14px 5px 6px;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.sf-lobby-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  font-size: 14px;
+  color: $muted;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: $soft;
+
+  &.is-warn {
+    background: $amber-bg;
+    color: $amber-ink;
+    font-weight: 600;
+  }
+}
+
+.sf-waiting-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: $accent-soft;
+  color: $accent;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+// ---------------------------------------------------------------------------
+// Treat Cards (mono tile, big number, bottom-right watermark)
+// ---------------------------------------------------------------------------
+
+.sf-card {
+  display: inline-flex;
+  border-radius: 10px;
+  transition: transform .18s $spring, box-shadow .18s;
+
+  &.is-selected {
+    transform: translateY(-6px);
+    box-shadow: 0 0 0 2px #ffffff, 0 0 0 5px $accent;
+  }
+
+  .playing-card-face.face-front {
+    display: block !important;
+    position: relative;
+    padding: 0 !important;
+    overflow: hidden;
+  }
+
+  .card-art-region {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    z-index: 1;
+    overflow: hidden;
+  }
+  .card-art-frame {
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    overflow: visible;
+  }
+  .card-art-content {
+    position: absolute;
+    width: 100%;
+    height: 71%;
+    right: -22%;
+    bottom: -12%;
+    top: auto;
+    left: auto;
+
+    .expressive-vector-icon {
+      max-width: none;
+      max-height: none;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+  }
+
+  .card-header-region {
+    position: absolute;
+    inset: 0;
+    min-height: 0;
+    padding: 0;
+    background: transparent !important;
     display: flex;
-    flex-direction: column;
-    gap: 14px;
-    max-height: 80vh;
-    overflow-y: auto;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+  }
+  .card-header-text {
+    flex: none;
+    align-items: center;
+    justify-content: center;
+  }
+  .card-header-title {
+    font-size: 12em !important;
+    font-weight: 900;
+    text-transform: none;
+    letter-spacing: -0.04em;
+    line-height: 1;
+    overflow: visible;
+  }
+  .card-header-meta { display: none; }
 
-    .rules-section {
-        background: #fff;
-        border: 1px solid $line;
-        border-radius: 14px;
-        padding: 14px 16px;
+  &.sf-suit-wild .playing-card-face.face-front {
+    background: linear-gradient(160deg, #fbd0dc 0%, #fbe9b0 30%, #c9eedc 60%, #cfdcf7 85%, #e6d3f6 100%) !important;
+  }
+}
 
-        h3 {
-            margin: 0 0 8px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            font-size: 0.95em;
-        }
-        p { margin: 0; line-height: 1.55; font-size: 0.9em; }
-        ul { margin: 0; padding-left: 18px; line-height: 1.7; font-size: 0.9em; }
-        li { margin-bottom: 3px; }
-        .sf-chip { vertical-align: -0.25em; }
+// ---------------------------------------------------------------------------
+// Lead Tag, Plate Tile & Ticker
+// ---------------------------------------------------------------------------
+
+.sf-lead-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 4px 11px 4px 7px;
+  border-radius: 999px;
+
+  &.is-open { background: $soft; color: $muted; padding-left: 11px; }
+  .sf-chip { background: rgba(255, 255, 255, .75); border-radius: 50%; padding: 1px; }
+}
+
+.sf-plate-tile {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 7px 0 4px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+
+  .sf-chip { background: rgba(255, 255, 255, .78); border-radius: 50%; padding: 1px; }
+  &.sf-suit-wild {
+    background: linear-gradient(160deg, #fbd0dc 0%, #fbe9b0 35%, #c9eedc 65%, #cfdcf7 100%) !important;
+  }
+  &.is-new { animation: sf-pop-in .32s $spring; }
+  &.is-pop { animation: sf-twin-wobble .35s ease-in-out infinite alternate; outline: 2px solid $danger; }
+}
+
+.sf-ticker {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: $panel;
+  border: 1px solid $line;
+  border-left: 4px solid var(--acc, #{$accent});
+  font-size: 14px;
+  animation: sf-rise .26s ease;
+}
+
+.sf-move-line {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sf-move-tiles {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.sf-move-pill {
+  background: $soft;
+  color: $ink;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+
+.sf-move-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+
+  &.is-pop { background: #fde6e6; color: #9f1d1d; }
+}
+
+// ---------------------------------------------------------------------------
+// Arena: Topline, Current Trick, Hand & Action Bar
+// ---------------------------------------------------------------------------
+
+.sf-topline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sf-pill {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: $soft;
+  color: $muted;
+
+  &.is-accent {
+    background: $accent-soft;
+    color: $accent;
+    margin-left: auto;
+  }
+}
+
+.sf-trick-zone {
+  min-height: 134px;
+  justify-content: center;
+  align-items: center;
+  padding: 12px 14px;
+}
+
+.sf-trick-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: $muted;
+  font-size: 14px;
+}
+
+.sf-trick-plays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: safe center;
+  width: 100%;
+  transition: opacity .35s ease;
+
+  &.is-collapsing {
+    flex-wrap: nowrap;
+    justify-content: center;
+
+    .sf-trick-play {
+      margin-left: -42px;
+      transform: rotate(-3deg);
+      &:first-child { margin-left: 0; }
+      &:nth-child(even) { transform: rotate(4deg); }
+      &.is-discarded { opacity: 0; transform: translateY(16px) scale(.85); }
     }
+    .sf-trick-who, .sf-tp-tag { opacity: 0; }
+  }
 
-    .setup-table-wrap { overflow-x: auto; margin: 4px 0; }
-    .setup-table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 0.82em;
-        white-space: nowrap;
+  &.is-fading { opacity: 0; }
+}
 
-        th {
-            text-align: center;
-            color: $muted;
-            font-size: 0.86em;
-            text-transform: uppercase;
-            letter-spacing: 0.4px;
-            font-weight: 800;
-            padding: 6px 8px;
-            border-bottom: 2px solid $line;
-        }
-        td { text-align: center; padding: 7px 8px; border-bottom: 1px solid $line; }
-        td:first-child, th:first-child { font-weight: 800; }
-        .setup-current { background: $accent-soft; td { color: $accent; font-weight: 800; } }
-    }
-    .setup-note { font-size: 0.82em !important; color: $muted; line-height: 1.5 !important; margin-top: 6px !important; }
+.sf-trick-play {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transition: transform .42s cubic-bezier(.4, 0, .2, 1), margin .42s cubic-bezier(.4, 0, .2, 1), opacity .38s ease;
+
+  &.is-played { animation: sf-play-in .34s $spring; }
+  &.is-winner {
+    z-index: 2;
+    animation: sf-winner-pulse .6s ease-in-out infinite alternate;
+  }
+  &.is-taken { transform: translateY(-6px); }
+  &.is-discarded { opacity: .55; }
+  &.is-cancel .sf-card { animation: sf-twin-wobble .35s ease-in-out infinite alternate; }
+}
+
+.sf-tp-tag {
+  height: 20px;
+  display: flex;
+  align-items: flex-end;
+  transition: opacity .3s ease;
+}
+
+.sf-tp-rank {
+  font-size: 12px;
+  font-weight: 800;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: $soft;
+  color: $muted;
+
+  &.is-win { background: $accent; color: #ffffff; }
+  &.is-take { background: #e3f5ec; color: $good; }
+  &.is-pop { background: #fde7e6; color: $danger; }
+}
+
+.sf-trick-who {
+  font-size: 12px;
+  max-width: 84px;
+  transition: opacity .3s ease;
+}
+
+// Hand & unified Action Bar
+.sf-hand-panel {
+  transition: box-shadow .22s ease;
+  &.is-acting { box-shadow: 0 0 0 2px rgba($accent, .45); }
+}
+
+.sf-hand-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sf-hand-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 6px 6px;
+  justify-content: safe center;
+}
+
+.sf-hand-card {
+  flex: 0 0 auto;
+  transition: opacity .18s, filter .18s;
+
+  &.is-illegal { opacity: .35; filter: saturate(.5); }
+  &.is-deal { animation: sf-deal .32s $spring backwards; }
+}
+
+.sf-action-bar {
+  min-height: 48px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: $soft;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  &.is-active { background: $accent-soft; }
+}
+
+.sf-action-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 14px;
+  color: $muted;
+  text-align: center;
+
+  &.is-turn { color: $ink; }
+}
+
+.sf-hint-inline {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+
+.sf-turn-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: $good;
+  flex: 0 0 auto;
+}
+
+// ---------------------------------------------------------------------------
+// Picnic Table (Player Panels & Tummy Meter)
+// ---------------------------------------------------------------------------
+
+.sf-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 2px 0;
+}
+
+.sf-player-panels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.sf-player-panel {
+  flex: 1 1 240px;
+  min-width: 0;
+  border-left: 5px solid var(--acc, #{$accent});
+  gap: 8px;
+  padding: 11px 13px;
+  transition: box-shadow .2s ease;
+
+  &.is-acting {
+    box-shadow: 0 0 0 2px var(--acc, #{$accent});
+  }
+}
+
+.sf-pp-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sf-pp-badge {
+  font-size: 12px;
+  font-weight: 700;
+  background: $accent-soft;
+  color: $accent;
+  padding: 1px 8px;
+  border-radius: 999px;
+  flex: 0 0 auto;
+}
+
+.sf-pp-hand {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: $muted;
+  white-space: nowrap;
+}
+
+.sf-pp-plate {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.sf-pp-plate-total {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: $good;
+  padding-top: 2px;
+  min-width: 62px;
+  &.is-neg { color: $danger; }
+}
+
+.sf-pp-plate-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.sf-pp-empty {
+  font-size: 13px;
+  color: #b4a9c0;
+  padding-top: 2px;
+}
+
+// Tummy meter: 0..48 track with danger zone past 40
+.sf-meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sf-m-track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 10px;
+  border-radius: 999px;
+  background: #f1edf4;
+  overflow: hidden;
+}
+
+.sf-m-danger {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  background: repeating-linear-gradient(45deg, #f8c9c6, #f8c9c6 3px, #fde3e1 3px, #fde3e1 6px);
+}
+
+.sf-m-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f6b6c8, $accent);
+  transition: width .45s ease;
+  &.is-over { background: $danger; }
+}
+
+.sf-m-proj {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(90deg, rgba(176, 82, 122, .45), rgba(176, 82, 122, .45) 4px, transparent 4px, transparent 6px);
+  transition: left .4s ease, width .4s ease;
+  &.is-down { background: repeating-linear-gradient(90deg, rgba(47, 150, 106, .55), rgba(47, 150, 106, .55) 4px, transparent 4px, transparent 6px); z-index: 1; }
+  &.is-over { background: repeating-linear-gradient(90deg, rgba(217, 72, 72, .6), rgba(217, 72, 72, .6) 4px, transparent 4px, transparent 6px); }
+}
+
+.sf-m-limit {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  margin-left: -1px;
+  background: $danger;
+}
+
+.sf-m-label {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-width: 72px;
+  text-align: right;
+}
+
+.sf-m-proj-num {
+  &.is-over { color: $danger; font-weight: 800; }
+}
+
+.sf-m-max {
+  color: $muted;
+  margin-left: 2px;
+  font-weight: 600;
+}
+
+// ---------------------------------------------------------------------------
+// Round End, Game Over & Score Tables
+// ---------------------------------------------------------------------------
+
+.sf-result-card {
+  text-align: center;
+  align-items: center;
+  padding: 18px;
+  gap: 12px;
+  animation: sf-rise .32s ease;
+
+  &.is-victory {
+    background: #eaf8f1;
+    border-color: #bfe8d5;
+  }
+}
+
+.sf-go-icon {
+  width: 68px;
+  height: 68px;
+  .expressive-vector-icon { width: 100%; height: 100%; display: block; }
+}
+
+.sf-go-title-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sf-go-busted {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 14px;
+  color: $muted;
+}
+
+.sf-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.sf-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+
+  th {
+    text-align: center;
+    color: $muted;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 7px 8px;
+    border-bottom: 1.5px solid $line;
+    white-space: nowrap;
+  }
+
+  td {
+    padding: 8px;
+    border-bottom: 1px solid $line-soft;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  th:first-child, td:first-child { text-align: left; }
+
+  tr.is-busted { background: #fdeeee; }
+  tr.is-winner { background: #eaf7f0; }
+  tr.is-current { background: $accent-soft; td { color: $accent; font-weight: 700; } }
+
+  .is-neg { color: $danger; font-weight: 800; }
+}
+
+.sf-score-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sf-too-full {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffff;
+  background: $danger;
+  padding: 1px 8px;
+  border-radius: 999px;
+}
+
+.sf-confetti {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 10060;
+
+  i {
+    position: absolute;
+    top: -12px;
+    width: 10px;
+    height: 14px;
+    border-radius: 3px;
+    animation: sf-confetti-fall 1.8s ease-in forwards;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// History, Rules & Settings Tabs
+// ---------------------------------------------------------------------------
+
+.sf-history,
+.sf-settings {
+  max-width: 740px;
+}
+
+.sf-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sf-history-trick {
+  background: $soft;
+  border: 1px solid $line-soft;
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sf-ht-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.sf-ht-index { font-weight: 800; font-variant-numeric: tabular-nums; }
+
+.sf-ht-winner {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+
+.sf-ht-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.sf-ht-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+
+  &.is-discard { opacity: .48; }
+}
+
+.sf-ht-who {
+  font-size: 12px;
+  max-width: 76px;
+}
+
+.sf-ht-flag {
+  font-size: 12px;
+  font-weight: 700;
+  color: $good;
+  &.is-pop { color: $danger; }
+}
+
+.sf-rules {
+  max-width: 780px;
+}
+
+.sf-rules-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: safe center;
+  padding: 4px 0;
+}
+
+.sf-rules-card-sample {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+  max-width: 112px;
+}
+
+.sf-rules-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+  }
+}
+
+.sf-rules-bullets {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.sf-current-pill {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: $accent;
+  color: #ffffff;
+}
+
+// ---------------------------------------------------------------------------
+// Reduced motion (DESIGN_GUIDE §6.1)
+// ---------------------------------------------------------------------------
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-page *,
+  .sf-page *::before,
+  .sf-page *::after,
+  .sf-topbar *,
+  .sf-confetti * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .sf-confetti {
+    display: none !important;
+  }
 }

@@ -80,29 +80,30 @@ const SPLENDOR_DUEL_ONLY_ICONS: Record<string, IconObject> = {
             { id: 'a_head', type: 'triangle', x: 50, y: 68, scaleX: 0.38, scaleY: 0.32, rotation: 180, fill: '#ffffff' }
         ]
     },
-    ability_take_privilege_silhouette: {
-        id: 'ability_take_privilege_silhouette',
-        name: 'Scroll Silhouette',
-        layers: [
-            { id: 'bg', type: 'circle', x: 50, y: 50, scaleX: 1.6, scaleY: 1.6, fill: 'primary', opacity: 0.22 },
-            { id: 's_body', type: 'rectangle', x: 50, y: 50, scaleX: 0.48, scaleY: 0.62, fill: '#ffffff' },
-            { id: 's_top', type: 'rectangle', x: 50, y: 18, scaleX: 0.58, scaleY: 0.1, fill: '#ffffff' },
-            { id: 's_bottom', type: 'rectangle', x: 50, y: 82, scaleX: 0.58, scaleY: 0.1, fill: '#ffffff' },
-            { id: 's_ribbon', type: 'rectangle', x: 50, y: 50, scaleX: 0.52, scaleY: 0.1, fill: 'primary' }
-        ]
-    },
+    ability_take_privilege_silhouette: makeIcon('ability_take_privilege_silhouette', [
+        { id: 'bg', type: 'circle', x: 50, y: 50, scaleX: 1.6, scaleY: 1.6, fill: 'primary', opacity: 0.22 },
+        box(50, 50, 38, 44, '#ffffff'),
+        box(50, 28, 48, 12, '#ffffff'),
+        dot(26, 28, 6, '#ffffff'),
+        dot(74, 28, 6, '#ffffff'),
+        box(50, 72, 48, 12, '#ffffff'),
+        dot(26, 72, 6, '#ffffff'),
+        dot(74, 72, 6, '#ffffff'),
+        box(50, 50, 42, 7, 'primary'),
+        dot(50, 50, 8.5, '#ffffff'),
+        dot(50, 50, 4.2, 'primary')
+    ]),
 
     // Royal medallions: solid gold disc with a dark engraved glyph (regal + clearly visible).
-    royal_crown: {
-        id: 'royal_crown', name: 'Royal Crown',
-        layers: [
-            { id: 'disc', type: 'circle', x: 50, y: 50, scaleX: 1.9, scaleY: 1.9, fill: '#d9a520' },
-            { id: 'cr_base', type: 'rectangle', x: 50, y: 64, scaleX: 0.46, scaleY: 0.1, fill: '#4a3608' },
-            { id: 'cr_p1', type: 'triangle', x: 32, y: 54, scaleX: 0.16, scaleY: 0.26, fill: '#4a3608' },
-            { id: 'cr_p2', type: 'triangle', x: 50, y: 46, scaleX: 0.2, scaleY: 0.44, fill: '#4a3608' },
-            { id: 'cr_p3', type: 'triangle', x: 68, y: 54, scaleX: 0.16, scaleY: 0.26, fill: '#4a3608' }
-        ]
-    },
+    royal_crown: makeIcon('royal_crown', [
+        dot(50, 50, 47.5, '#d9a520'),
+        path('M 27 65 L 21 37 L 38 51 L 50 29 L 62 51 L 79 37 L 73 65 Z', '#4a3608'),
+        dot(50, 27, 5, '#4a3608'),
+        dot(21, 36, 4.5, '#4a3608'),
+        dot(79, 36, 4.5, '#4a3608'),
+        box(50, 72, 46, 8, '#4a3608'),
+        dot(50, 72, 2.6, '#d9a520')
+    ]),
     royal_extra_turn: {
         id: 'royal_extra_turn', name: 'Royal Extra Turn',
         layers: [
@@ -122,16 +123,19 @@ const SPLENDOR_DUEL_ONLY_ICONS: Record<string, IconObject> = {
             { id: 'eye_r', type: 'circle', x: 62, y: 50, scaleX: 0.13, scaleY: 0.13, fill: '#d9a520' }
         ]
     },
-    royal_take_privilege: {
-        id: 'royal_take_privilege', name: 'Royal Privilege',
-        layers: [
-            { id: 'disc', type: 'circle', x: 50, y: 50, scaleX: 1.9, scaleY: 1.9, fill: '#d9a520' },
-            { id: 's_body', type: 'rectangle', x: 50, y: 50, scaleX: 0.44, scaleY: 0.58, fill: '#4a3608' },
-            { id: 's_top', type: 'rectangle', x: 50, y: 24, scaleX: 0.52, scaleY: 0.1, fill: '#4a3608' },
-            { id: 's_bottom', type: 'rectangle', x: 50, y: 76, scaleX: 0.52, scaleY: 0.1, fill: '#4a3608' },
-            { id: 's_ribbon', type: 'rectangle', x: 50, y: 50, scaleX: 0.48, scaleY: 0.09, fill: '#d9a520' }
-        ]
-    },
+    royal_take_privilege: makeIcon('royal_take_privilege', [
+        dot(50, 50, 47.5, '#d9a520'),
+        box(50, 50, 38, 44, '#4a3608'),
+        box(50, 27, 48, 12, '#4a3608'),
+        dot(26, 27, 6, '#4a3608'),
+        dot(74, 27, 6, '#4a3608'),
+        box(50, 73, 48, 12, '#4a3608'),
+        dot(26, 73, 6, '#4a3608'),
+        dot(74, 73, 6, '#4a3608'),
+        box(50, 50, 42, 7, '#d9a520'),
+        dot(50, 50, 8.5, '#4a3608'),
+        dot(50, 50, 4, '#d9a520')
+    ]),
 
     // --- UI GLYPHS (replacing all emojis & raw SVG strings across views/rules/ticker) ---
     bag: makeIcon('bag', [

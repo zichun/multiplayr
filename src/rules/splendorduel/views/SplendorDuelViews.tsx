@@ -188,7 +188,7 @@ const SplendorDuelTableauView: React.FC<TableauViewProps> = (props) => {
                         <div
                             key={card.id}
                             className={`sd-jewel-card level-${card.level} color-${card.color || 'gray'} sd-tableau-card`}
-                            style={{ marginTop: i === 0 ? 0 : '-84px' }}
+                            style={{ marginTop: i === 0 ? 0 : '-86px' }}
                         >
                             <PlayingCard
                                 card={getSplendorDuelCardDefinition(card, {})}
@@ -641,7 +641,6 @@ export class SplendorDuelMainPage extends React.Component<SplendorDuelProps, Mai
                 <PlayingCard
                     card={getSplendorDuelCardDefinition(card, bonuses, playerTokens)}
                     width="115px"
-                    height="155px"
                     customIcons={SPLENDOR_DUEL_ICONS}
                     hoverable={canInteract}
                 />
