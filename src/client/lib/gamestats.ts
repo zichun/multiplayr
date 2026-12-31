@@ -57,7 +57,8 @@ export const GAME_DISPLAY_NAMES: { [ruleName: string]: string } = {
     critterkitchen: 'Critter Kitchen',
     decorum: 'Décorum',
     hanabi: 'Hanabi',
-    whitehall: 'Whitehall Mystery'
+    whitehall: 'Whitehall Mystery',
+    inhumanconditions: 'Inhuman Conditions'
 };
 
 export function getGameDisplayName(ruleName: string): string {

@@ -519,6 +519,16 @@ export const GAME_ICONS: Record<string, IconObject> = {
         CUT('gleam', 'rectangle', 36, 36, 0.11, 0.44),
         CUT('buckle', 'rectangle', 50, 55, 0.22, 0.22),
         S('buckle_inner', 'rectangle', 50, 55, 0.1, 0.1)
+    ]),
+
+    // Inhuman Conditions - Bureau eye aperture
+    inhumanconditions: icon('bureau_eye', [
+        S('sclera', 'bezier', 0, 0, 1, 1, 0, 'primary', {
+            customPath: 'M 6 50 C 20 22 36 16 50 16 C 64 16 80 22 94 50 C 80 78 64 84 50 84 C 36 84 20 78 6 50 Z'
+        }),
+        CUT('iris', 'circle', 50, 50, 0.88, 0.88),
+        S('pupil', 'circle', 50, 50, 0.48, 0.48),
+        CUT('glint', 'circle', 56, 44, 0.16, 0.16)
     ])
 };
 

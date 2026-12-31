@@ -48,6 +48,7 @@ import { CritterKitchenRule } from './critterkitchen/critterkitchen';
 import { DecorumRule } from './decorum/decorum';
 import { HanabiRule } from './hanabi/hanabi';
 import { WhitehallRule } from './whitehall/whitehall';
+import { InhumanConditionsRule } from './inhumanconditions/inhumanconditions';
 
 
 const CoupDebugger = NewDebuggerRule(
@@ -852,6 +853,13 @@ export const MPRULES = {
         rule: WhitehallRule,
         minPlayers: 2,
         maxPlayers: 4
+    },
+    'inhumanconditions': {
+        description: 'Inhuman Conditions - 5-Minute Bureaucratic Robot Interrogation',
+        rules: ['lobby', 'gameshell', 'inhumanconditions'],
+        rule: InhumanConditionsRule,
+        minPlayers: 2,
+        maxPlayers: 2
     }
 };
 

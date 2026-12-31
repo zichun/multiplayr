@@ -51,6 +51,7 @@ import './schadenfreude/test_schadenfreude';
 import './chinatown/test_chinatown';
 import './hanabi/test_hanabi';
 import './whitehall/test_whitehall';
+import './inhumanconditions/test_inhumanconditions';
 
 import './undo/test_undo';
 import './gamestats/test_gamestats';

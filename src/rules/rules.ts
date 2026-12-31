@@ -1122,6 +1122,31 @@ export const MPRULES = {
         })),
         minPlayers: 2,
         maxPlayers: 4
+    },
+    'inhumanconditions': {
+        description: 'Inhuman Conditions - 5-Minute Bureaucratic Robot Interrogation',
+        mechanics: ['Social Deduction', 'Hidden Role', 'Duel'],
+        complexity: 'low',
+        glyph: GAME_ICONS.inhumanconditions,
+        enabled: true,
+        rules: ['lobby', 'gameshell', 'inhumanconditions'],
+        rule: () => import('./inhumanconditions/inhumanconditions').then(m => m.InhumanConditionsRule),
+        minPlayers: 2,
+        maxPlayers: 2
+    },
+    'inhumanconditions-debug': {
+        description: 'Inhuman Conditions (Debug)',
+        debug: true,
+        rules: ['lobby', 'gameshell', 'inhumanconditions', 'debugger'],
+        rule: () => Promise.all([
+            import('./debugger/debugger'),
+            import('./inhumanconditions/inhumanconditions')
+        ]).then(([dbg, orig]) => dbg.NewDebuggerRule('inhumanconditions', orig.InhumanConditionsRule, {
+            HistoryBufferSize: 10,
+            HistoryInSessionStorage: true
+        })),
+        minPlayers: 2,
+        maxPlayers: 2
     }
 };
 
