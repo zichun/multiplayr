@@ -5,6 +5,7 @@ import {
     GameRuleInterface,
     MPType
 } from '../../common/interfaces';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 import { TicTacToePokerView } from './tictactoepoker_views';
 
@@ -108,6 +109,26 @@ export const TicTacToePokerRule: GameRuleInterface = {
         });
 
         return true;
+    },
+    getGameResult: (mp: MPType) => {
+        if (mp.playersCount() === 0) return null;
+        const state = get_game_state(mp);
+        if (!state || state.get_status() !== GameStatus.GameOver) {
+            return null;
+        }
+        let otherId: string | null = null;
+        mp.playersForEach((cid: string) => { otherId = cid; });
+        if (!otherId) return null;
+
+        const clientIds = [mp.hostId, otherId];
+        return buildCompetitiveReport(
+            clientIds.map((cid, idx) => ({
+                clientId: cid,
+                name: idx === 0 ? 'Host' : 'Player 2',
+                score: state.get_score(idx)
+            })),
+            { scoreUnit: 'pts' }
+        );
     },
     methods: {
         'make_move': make_move,

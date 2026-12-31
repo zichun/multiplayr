@@ -12,6 +12,7 @@ import {
     MPType,
     ViewPropsInterface
 } from '../../common/interfaces';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 import {
     WordPairs
@@ -109,6 +110,39 @@ export const TheOddOneRule: GameRuleInterface = {
         } else {
             return showLobby();
         }
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started') || mp.getData('state') !== 'gameEnd') {
+            return null;
+        }
+        const playerIds: string[] = [];
+        let oddDead = false;
+        mp.playersForEach((pid: string) => {
+            playerIds.push(pid);
+            if (mp.getPlayerData(pid, 'isOdd') && mp.getPlayerData(pid, 'isDead')) {
+                oddDead = true;
+            }
+        });
+        const winningTeam = oddDead ? 'Citizens' : 'Odd One';
+        const players = playerIds.map((pid) => {
+            const isOdd = !!mp.getPlayerData(pid, 'isOdd');
+            const score = mp.getPlayerData(pid, 'score');
+            const won = isOdd ? !oddDead : oddDead;
+            return {
+                clientId: pid,
+                team: isOdd ? 'Odd One' : 'Citizens',
+                score: typeof score === 'number' ? score : undefined,
+                scoreLabel: typeof score === 'number' ? `${score} pts` : undefined,
+                won
+            };
+        });
+        return {
+            mode: 'team',
+            players,
+            winningTeam,
+            resultSummary: oddDead ? 'Citizens caught the Odd One' : 'The Odd One survived'
+        };
     },
 
     methods: {

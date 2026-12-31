@@ -5,6 +5,7 @@ import {
     GameRuleInterface,
     MPType
 } from '../../common/interfaces';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 import { BoardElWithRevealer, MinesweeperflagsView } from './minesweeperflags_views';
 
@@ -116,6 +117,28 @@ export const MinesweeperFlagsRule: GameRuleInterface = {
         });
 
         return true;
+    },
+    getGameResult: (mp: MPType) => {
+        if (mp.playersCount() === 0) return null;
+        const state = get_gamestate(mp);
+        if (!state || state.get_status() !== MinesweeperFlagsGameStatus.Gameover) {
+            return null;
+        }
+        let otherId: string | null = null;
+        mp.playersForEach((cid: string) => { otherId = cid; });
+        if (!otherId) return null;
+
+        const winner = state.get_turn();
+        const clientIds = [mp.hostId, otherId];
+        return buildCompetitiveReport(
+            clientIds.map((cid, idx) => ({
+                clientId: cid,
+                name: idx === 0 ? 'Host' : 'Player 2',
+                score: state.get_score(idx),
+                rankTier: idx === winner ? 0 : 1
+            })),
+            { scoreUnit: 'flags' }
+        );
     },
     methods: {
         'make_move': make_move,

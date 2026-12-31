@@ -24,7 +24,7 @@ import {
     HanabiRestartGame,
     HanabiBackToLobby
 } from './HanabiMethods';
-import { HanabiGameState, Variant } from './HanabiGameState';
+import { HanabiGameState, Phase, Variant, ratingFor } from './HanabiGameState';
 
 export const HanabiRule: GameRuleInterface = {
     name: 'hanabi',
@@ -84,6 +84,39 @@ export const HanabiRule: GameRuleInterface = {
         mp.setView(mp.hostId, 'mainpage');
         mp.playersForEach((clientId) => mp.setView(clientId, 'mainpage'));
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (typeof gameState.get_data !== 'function') {
+            gameState = HanabiGameState.from_data(gameState.data, gameState.playerIds);
+        }
+        const g = gameState as HanabiGameState;
+        const s = g.get_data();
+        if (s.phase !== Phase.Over) return null;
+
+        const score = g.score();
+        const maxScore = g.max_score();
+        const won = s.result !== 'fuses' && score > 0;
+        const rating = ratingFor(score, maxScore);
+        return {
+            mode: 'cooperative',
+            outcome: won ? 'win' : 'loss',
+            teamScore: score,
+            teamScoreMax: maxScore,
+            resultSummary: s.result === 'fuses'
+                ? 'Defeat — 3rd fuse burned (0)'
+                : `${score}/${maxScore} — ${rating}`,
+            players: s.playerIds.map((clientId: string) => ({
+                clientId,
+                score,
+                scoreLabel: `${score}/${maxScore}`,
+                won
+            })),
+            matchKey: s.gameId
+        };
     },
 
     methods: {

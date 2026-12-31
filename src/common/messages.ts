@@ -183,3 +183,16 @@ export function createDataExchangeGetRulePacket(
         }
     };
 }
+
+export function createDataExchangeGameResultPacket(
+    record: any
+): PacketType {
+    return {
+        dxc: {
+            action: DataExchangeMessageType.GameResult,
+            gameResultProp: {
+                record: record
+            }
+        }
+    };
+}

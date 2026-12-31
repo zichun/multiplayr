@@ -15,7 +15,7 @@
 import * as React from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { MPType } from '../../common/interfaces';
-import { icons as LOBBY_ICONS } from './LobbyView';
+import { icons as LOBBY_ICONS } from './icons';
 
 export interface Person {
     id: string;

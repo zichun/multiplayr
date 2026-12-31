@@ -31,6 +31,7 @@ import {
 } from './ChinatownMethods';
 import { ChinatownGameState, Phase, PublicPlayer } from './ChinatownGameState';
 import { buildingsOf, tilesOnBoard, totalTiles } from './ChinatownData';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 
 export const ChinatownRule: GameRuleInterface = {
@@ -136,6 +137,33 @@ export const ChinatownRule: GameRuleInterface = {
         mp.setView(mp.hostId, 'mainpage');
         mp.playersForEach((clientId) => mp.setView(clientId, 'mainpage'));
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (typeof gameState.get_data !== 'function') {
+            gameState = ChinatownGameState.from_data(gameState.data, gameState.playerIds);
+        }
+        const s = gameState.get_data();
+        if (s.phase !== Phase.GameOver) return null;
+
+        const winnerIds: string[] = s.winnerIds || [];
+        return buildCompetitiveReport(
+            s.playerIds.map((clientId: string) => {
+                const money = s.players[clientId] ? s.players[clientId].money : 0;
+                const tiles = tilesOnBoard(s.board, clientId);
+                return {
+                    clientId,
+                    score: money,
+                    tiebreakers: [tiles],
+                    won: winnerIds.length > 0 ? winnerIds.indexOf(clientId) !== -1 : undefined,
+                    scoreLabel: `$${(money * 1000).toLocaleString()}`
+                };
+            }),
+            { matchKey: s.gameId }
+        );
     },
 
     methods: {

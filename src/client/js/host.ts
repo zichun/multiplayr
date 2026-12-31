@@ -58,6 +58,7 @@ $(() => {
         });
 
         $('#rules').append('<a href="/join" style="font-size:1.5em; margin: 5px;">Join games</a>');
+        $('#rules').append('<a href="/stats" style="font-size:1.5em; margin: 5px 15px;">Game stats</a>');
     }
 
     function rehost(

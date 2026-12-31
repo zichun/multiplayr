@@ -158,6 +158,44 @@ export const TTYKMRule: GameRuleInterface = {
 
         return true;
     },
+    getGameResult: (mp: MPType) => {
+        if (mp.playersCount() === 0) return null;
+        const state = get_gamestate(mp);
+        if (!state || (state.status !== 'gameover' && state.status !== 'stalemate')) {
+            return null;
+        }
+        let otherId: string | null = null;
+        mp.playersForEach((cid: string) => { otherId = cid; });
+        if (!otherId) return null;
+
+        const clientIds = [mp.hostId, otherId];
+        const sides = ['White', 'Black'];
+        if (state.status === 'stalemate') {
+            return {
+                mode: 'competitive',
+                outcome: 'draw',
+                resultSummary: 'Stalemate',
+                players: clientIds.map((clientId, idx) => ({
+                    clientId,
+                    name: idx === 0 ? 'Host' : 'Player 2',
+                    team: sides[idx],
+                    position: 1,
+                    won: false,
+                    resultLabel: 'Draw'
+                }))
+            };
+        }
+        return {
+            mode: 'competitive',
+            players: clientIds.map((clientId, idx) => ({
+                clientId,
+                name: idx === 0 ? 'Host' : 'Player 2',
+                team: sides[idx],
+                position: idx === state.winner ? 1 : 2,
+                won: idx === state.winner
+            }))
+        };
+    },
     methods: {
         'select_copy': select_copy,
         'make_action': make_action,

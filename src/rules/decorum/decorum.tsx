@@ -165,6 +165,35 @@ export const DecorumRule: GameRuleInterface = {
         return true;
     },
 
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        const raw = mp.getData('gameState');
+        if (!raw) return null;
+        const gs = rehydrate(raw);
+        const d = gs.get_data();
+        if (!d || d.phase !== Phase.Done || !d.result) return null;
+
+        const won = !!d.result.won;
+        const score = d.result.score;
+        const maxScore = d.result.maxScore;
+        const scenarioTitle = d.scenario && d.scenario.title ? d.scenario.title : undefined;
+        return {
+            mode: 'cooperative',
+            outcome: won ? 'win' : 'loss',
+            teamScore: score,
+            teamScoreMax: maxScore,
+            resultSummary: `${won ? 'Victory' : 'Defeat'} — ${score}/${maxScore} pts`,
+            details: scenarioTitle ? `Scenario: ${scenarioTitle}` : undefined,
+            players: d.order.map((clientId: string) => ({
+                clientId,
+                score,
+                scoreLabel: `${score}/${maxScore}`,
+                won
+            })),
+            matchKey: d.gameId
+        };
+    },
+
     methods: {
         'startGame': DCStartGame,
         'restartGame': DCRestartGame,

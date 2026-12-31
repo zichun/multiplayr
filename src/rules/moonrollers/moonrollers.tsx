@@ -37,7 +37,8 @@ import {
     MoonrollersBackToLobby
 } from './MoonrollersMethods';
 
-import { MoonrollersGameState } from './MoonrollersGameState';
+import { MoonrollersGameState, GameStatus } from './MoonrollersGameState';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 export const MoonrollersRule: GameRuleInterface = {
     name: 'moonrollers',
@@ -131,6 +132,29 @@ export const MoonrollersRule: GameRuleInterface = {
         mp.playersForEach((clientId) => mp.setView(clientId, 'mainpage'));
 
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (typeof gameState.get_data !== 'function') {
+            gameState = MoonrollersGameState.from_data(gameState.data, gameState.playerIds);
+        }
+        const d = gameState.get_data();
+        if (d.status !== GameStatus.GameOver || !d.finalScores) return null;
+
+        const winnerIds: string[] = d.winnerIds || [];
+        return buildCompetitiveReport(
+            d.finalScores.map((row: any) => ({
+                clientId: row.playerId,
+                score: row.total,
+                tiebreakers: [-(row.hazardSymbols || 0)],
+                won: winnerIds.length > 0 ? winnerIds.indexOf(row.playerId) !== -1 : undefined,
+                scoreLabel: `${row.total} Prestige`,
+                resultLabel: row.disqualified ? 'Hazard penalty' : undefined
+            }))
+        );
     },
 
     methods: {

@@ -29,7 +29,8 @@ import {
     SchadenfreudeBackToLobby
 } from './SchadenfreudeMethods';
 
-import { SchadenfreudeGameState, plateTotal } from './SchadenfreudeGameState';
+import { SchadenfreudeGameState, Phase, plateTotal } from './SchadenfreudeGameState';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 export const SchadenfreudeRule: GameRuleInterface = {
     name: 'schadenfreude',
@@ -130,6 +131,40 @@ export const SchadenfreudeRule: GameRuleInterface = {
         mp.setView(mp.hostId, 'mainpage');
         mp.playersForEach((clientId) => mp.setView(clientId, 'mainpage'));
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (typeof gameState.get_data !== 'function') {
+            gameState = SchadenfreudeGameState.from_data(gameState.data, gameState.playerIds);
+        }
+        const d = gameState.get_data();
+        if (d.status !== Phase.GameOver) return null;
+
+        const busted = new Set(d.bustedIds || []);
+        const report = buildCompetitiveReport(
+            d.playerIds.map((clientId: string) => {
+                const score = d.players[clientId] ? d.players[clientId].score : 0;
+                const isBusted = busted.has(clientId);
+                const isWinner = d.winnerId === clientId;
+                return {
+                    clientId,
+                    rankTier: isWinner ? 0 : (isBusted ? 2 : 1),
+                    score,
+                    won: isWinner,
+                    scoreLabel: isBusted ? `${score} pts (bust)` : `${score} pts`,
+                    resultLabel: isBusted ? 'Too full' : undefined
+                };
+            }),
+            { matchKey: d.gameId }
+        );
+        if (!d.winnerId) {
+            report.outcome = 'draw';
+            report.resultSummary = 'No winner (all tied or busted)';
+        }
+        return report;
     },
 
     methods: {

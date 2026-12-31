@@ -115,6 +115,38 @@
 
         .action--host { background: var(--coral); }
         .action--join { background: var(--teal); }
+        .action--stats {
+            grid-column: 1 / -1;
+            min-height: 120px;
+            flex-direction: row;
+            align-items: center;
+            gap: 24px;
+            background: var(--navy);
+        }
+        .action--stats .action__title {
+            font-size: clamp(1.6rem, 3.5vw, 2.1rem);
+            margin: 6px 0 6px;
+        }
+        .action--stats .action__desc {
+            margin: 0;
+            max-width: 48ch;
+        }
+        .action--stats .action__cta {
+            align-self: center;
+            flex: none;
+        }
+        .action--stats .shape-a {
+            right: 120px; bottom: -56px;
+            width: 130px; height: 130px;
+            border-radius: 50%;
+            background: var(--mustard);
+            opacity: 0.9;
+        }
+        .action--stats .shape-b {
+            right: -18px; top: -18px;
+            width: 72px; height: 72px;
+            background: var(--coral);
+        }
 
         .action__text,
         .action__cta { position: relative; z-index: 1; }
@@ -228,6 +260,8 @@
             .site-header { margin-bottom: 32px; }
             .actions { grid-template-columns: 1fr; gap: 16px; }
             .action { min-height: 210px; padding: 24px; }
+            .action--stats { flex-direction: column; align-items: flex-start; min-height: 160px; }
+            .action--stats .action__cta { align-self: flex-start; }
         }
     </style>
 </head>
@@ -266,6 +300,17 @@
                     <p class="action__desc">Enter the host&rsquo;s room code to take your seat.</p>
                 </div>
                 <span class="action__cta">Join &rarr;</span>
+            </a>
+
+            <a href="stats.html" class="action action--stats">
+                <span class="action__shape shape-a" aria-hidden="true"></span>
+                <span class="action__shape shape-b" aria-hidden="true"></span>
+                <div class="action__text">
+                    <div class="action__kicker">Play history &amp; records</div>
+                    <div class="action__title">Game stats</div>
+                    <p class="action__desc">Track wins, 1st/2nd/3rd placings, play calendar, and match history recorded on this device.</p>
+                </div>
+                <span class="action__cta">View stats &rarr;</span>
             </a>
         </nav>
     </main>

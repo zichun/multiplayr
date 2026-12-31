@@ -27,7 +27,8 @@ import {
     TrioBackToLobby
 } from './TrioMethods';
 
-import { TrioGameState } from './TrioGameState';
+import { TrioGameState, Phase } from './TrioGameState';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 export const TrioRule: GameRuleInterface = {
     name: 'trio',
@@ -156,6 +157,36 @@ export const TrioRule: GameRuleInterface = {
         });
 
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (typeof gameState.get_data !== 'function') {
+            gameState = TrioGameState.from_data(gameState.data, gameState.playerIds);
+        }
+        const d = gameState.get_data();
+        if (d.status !== Phase.GameOver && !d.winnerId) return null;
+
+        let details: string | undefined;
+        if (d.winReason === 'seven') details = 'Won with trio of 7s';
+        else if (d.winReason === 'connected') details = 'Won with 2 connected trios';
+        else if (d.winReason === 'count') details = 'Won with 3 trios';
+        else if (d.winReason === 'exhausted') details = 'Deck exhausted';
+
+        return buildCompetitiveReport(
+            d.playerIds.map((clientId: string) => {
+                const trios = d.players[clientId] ? d.players[clientId].trios.length : 0;
+                return {
+                    clientId,
+                    rankTier: d.winnerId ? (clientId === d.winnerId ? 0 : 1) : undefined,
+                    score: trios,
+                    scoreLabel: `${trios} ${trios === 1 ? 'trio' : 'trios'}`
+                };
+            }),
+            { details }
+        );
     },
 
     methods: {

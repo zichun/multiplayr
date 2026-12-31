@@ -34,6 +34,7 @@ import {
 } from './HarmoniesMethods';
 
 import { HarmoniesGameState } from './HarmoniesGameState';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 export const HarmoniesRule: GameRuleInterface = {
     name: 'harmonies',
@@ -98,6 +99,31 @@ export const HarmoniesRule: GameRuleInterface = {
         setProps(mp.hostId);
 
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (!gameState.get_data) {
+            gameState = HarmoniesGameState.from_data(gameState.data || gameState);
+        }
+        const data = gameState.get_data();
+        if (!data.ended || !data.scores) return null;
+
+        return buildCompetitiveReport(
+            data.playerIds.map((clientId: string) => {
+                const sc = data.scores[clientId];
+                const total = sc ? sc.total : 0;
+                const cubes = sc ? (sc.cubesPlaced || 0) : 0;
+                return {
+                    clientId,
+                    score: total,
+                    tiebreakers: [cubes]
+                };
+            }),
+            { scoreUnit: 'pts' }
+        );
     },
 
     methods: {

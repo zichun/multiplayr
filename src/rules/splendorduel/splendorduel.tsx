@@ -33,7 +33,8 @@ import {
     SplendorDuelBackToLobby
 } from './SplendorDuelMethods';
 
-import { SplendorDuelGameState } from './SplendorDuelGameState';
+import { SplendorDuelGameState, GameStatus } from './SplendorDuelGameState';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 export const SplendorDuelRule: GameRuleInterface = {
     name: 'splendorduel',
@@ -176,6 +177,39 @@ export const SplendorDuelRule: GameRuleInterface = {
         });
 
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (typeof gameState.get_data !== 'function') {
+            gameState = SplendorDuelGameState.from_data(gameState.data, gameState.playerIds);
+        }
+        const d = gameState.get_data();
+        if (d.status !== GameStatus.GameOver || !d.winnerId) return null;
+
+        let details: string | undefined;
+        if (d.winInfo) {
+            if (d.winInfo.condition === 'crowns') details = `Won with ${d.winInfo.value} crowns`;
+            else if (d.winInfo.condition === 'single_color') details = `Won with ${d.winInfo.value} single-color prestige`;
+            else details = `Won with ${d.winInfo.value} prestige`;
+        }
+
+        return buildCompetitiveReport(
+            d.playerIds.map((clientId: string) => {
+                const prestige = gameState.calculate_player_prestige(clientId);
+                const crowns = gameState.calculate_player_crowns(clientId);
+                return {
+                    clientId,
+                    rankTier: clientId === d.winnerId ? 0 : 1,
+                    score: prestige,
+                    tiebreakers: [crowns],
+                    scoreLabel: `${prestige} pts, ${crowns} crowns`
+                };
+            }),
+            { details, matchKey: d.gameId }
+        );
     },
 
     methods: {

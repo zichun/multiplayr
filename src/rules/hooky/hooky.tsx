@@ -136,6 +136,30 @@ export const HookyRule: GameRuleInterface = {
         return true;
     },
 
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        const raw = mp.getData('gameState');
+        if (!raw) return null;
+        const gs = rehydrate(raw);
+        const d = gs.get_data();
+        if (!d || d.phase !== Phase.Done || !Array.isArray(d.results)) return null;
+
+        const players = d.results.map((r: any) => ({
+            clientId: r.id,
+            position: r.rank,
+            score: r.total,
+            scoreLabel: `${r.total} pts`,
+            won: r.rank === 1
+        }));
+        const allTop = players.length > 1 && players.every((p: any) => p.position === 1);
+        return {
+            mode: 'competitive',
+            outcome: allTop ? 'draw' : undefined,
+            players,
+            matchKey: d.gameId
+        };
+    },
+
     methods: {
         'startGame': HKStartGame,
         'setOption': HKSetOption,

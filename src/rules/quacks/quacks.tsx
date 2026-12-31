@@ -22,6 +22,7 @@ import {
 } from './QuacksMethods';
 import { QuacksGameState, Phase } from './QuacksGameState';
 import { normalizeBookSets } from './QuacksData';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 function bagCounts(bag: string[]): Record<string, number> {
     const out: Record<string, number> = {};
@@ -194,6 +195,29 @@ export const QuacksRule: GameRuleInterface = {
         mp.setView(mp.hostId, 'mainpage');
         mp.playersForEach((clientId) => mp.setView(clientId, 'mainpage'));
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        const raw = mp.getData('gameState');
+        if (!raw) return null;
+        const gs = rehydrateGS(raw);
+        if (gs.get_phase() !== Phase.Done) return null;
+
+        const order = gs.get_player_order();
+        const winners = gs.get_winners() || [];
+        return buildCompetitiveReport(
+            order.map((clientId) => {
+                const p = gs.get_player(clientId);
+                return {
+                    clientId,
+                    score: p ? p.vp : 0,
+                    tiebreakers: [p ? (p.lastReach || 0) : 0],
+                    won: winners.length > 0 ? winners.indexOf(clientId) !== -1 : undefined
+                };
+            }),
+            { scoreUnit: 'VP' }
+        );
     },
 
     methods: {

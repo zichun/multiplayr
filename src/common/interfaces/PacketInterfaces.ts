@@ -6,6 +6,8 @@
  *
  */
 
+import { GameRecordPayload } from './GameStatsInterfaces';
+
 //
 // Packet Types - Packets are the object that is sent in between
 // the communication layers. Each layer (transport/session/room/dxc) can
@@ -44,6 +46,9 @@ export interface DataExchangeSubPacketType {
         displayName: string;
         props: any;
     };
+    gameResultProp?: {
+        record: GameRecordPayload;
+    };
 }
 
 export enum SessionMessageType {
@@ -65,7 +70,8 @@ export enum DataExchangeMessageType {
     ExecMethod = 1, // Clients initiate an execute-method on the host
     SetView,        // Host sets the view on the client
     GetRule,        // Get loaded rule from host
-    ClientReady     // Client notifies host that rule has been loaded
+    ClientReady,    // Client notifies host that rule has been loaded
+    GameResult      // Host propagates a completed game record to a client
 }
 
 export interface JoinRoomType {

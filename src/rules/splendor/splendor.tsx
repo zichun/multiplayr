@@ -26,7 +26,8 @@ import {
     SplendorBackToLobby
 } from './SplendorMethods';
 
-import { SplendorGameState } from './SplendorGameState';
+import { SplendorGameState, GameStatus } from './SplendorGameState';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 export const SplendorRule: GameRuleInterface = {
     name: 'splendor',
@@ -126,6 +127,33 @@ export const SplendorRule: GameRuleInterface = {
         mp.playersForEach((clientId) => mp.setView(clientId, 'mainpage'));
 
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (typeof gameState.get_data !== 'function') {
+            gameState = SplendorGameState.from_data(gameState.data, gameState.playerIds);
+        }
+        const d = gameState.get_data();
+        if (d.status !== GameStatus.GameOver) return null;
+
+        const winnerIds: string[] = d.winnerIds || [];
+        return buildCompetitiveReport(
+            d.playerIds.map((clientId: string) => {
+                const vp = gameState.vp(clientId);
+                const cards = d.players[clientId] ? d.players[clientId].cards.length : 0;
+                return {
+                    clientId,
+                    score: vp,
+                    // Fewest development cards wins tiebreak -> negate for descending sort
+                    tiebreakers: [-cards],
+                    won: winnerIds.length > 0 ? winnerIds.indexOf(clientId) !== -1 : undefined,
+                    scoreLabel: `${vp} pts (${cards} cards)`
+                };
+            })
+        );
     },
 
     methods: {

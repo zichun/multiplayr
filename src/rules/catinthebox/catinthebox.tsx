@@ -30,6 +30,7 @@ import {
 } from './CatInTheBoxMethods';
 
 import { CatInTheBoxGameState, Phase, CatColor, CatMode, OBSERVED } from './CatInTheBoxGameState';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 export const CatInTheBoxRule: GameRuleInterface = {
     name: 'catinthebox',
@@ -204,6 +205,35 @@ export const CatInTheBoxRule: GameRuleInterface = {
         });
 
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (typeof gameState.get_data !== 'function') {
+            gameState = CatInTheBoxGameState.from_data(gameState.data, gameState.playerIds);
+        }
+        const d = gameState.get_data();
+        if (d.status !== Phase.GameOver) return null;
+
+        return buildCompetitiveReport(
+            d.playerIds.map((clientId: string) => {
+                const p = d.players[clientId];
+                const totalScore = p ? p.totalScore : 0;
+                const lastRound = p && p.roundHistory && p.roundHistory.length > 0
+                    ? p.roundHistory[p.roundHistory.length - 1]
+                    : 0;
+                return {
+                    clientId,
+                    rankTier: d.winnerId ? (clientId === d.winnerId ? 0 : 1) : undefined,
+                    score: totalScore,
+                    tiebreakers: [lastRound],
+                    scoreLabel: `${totalScore} pts`
+                };
+            }),
+            { details: d.mode === 'schrodinger' ? 'Schrödinger mode' : undefined }
+        );
     },
 
     methods: {

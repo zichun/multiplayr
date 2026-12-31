@@ -53,3 +53,4 @@ import './hanabi/test_hanabi';
 import './whitehall/test_whitehall';
 
 import './undo/test_undo';
+import './gamestats/test_gamestats';

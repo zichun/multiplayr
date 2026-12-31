@@ -34,7 +34,8 @@ import {
     CleverSkipActivePicking
 } from './CleverMethods';
 
-import { CleverGameState } from './CleverGameState';
+import { CleverGameState, GameStatus, BLUE_POINTS, GREEN_POINTS } from './CleverGameState';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 export const CleverRule: GameRuleInterface = {
     name: 'clever',
@@ -140,6 +141,44 @@ export const CleverRule: GameRuleInterface = {
         });
 
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (!gameState.get_data) {
+            gameState = CleverGameState.from_data(gameState.data);
+        }
+        const data = gameState.get_data();
+        if (data.status !== GameStatus.GameOver) return null;
+
+        const colPoints = [10, 14, 16, 20];
+        return buildCompetitiveReport(
+            data.playerIds.map((clientId: string) => {
+                const p = data.players[clientId];
+                let yellowScore = 0;
+                for (let col = 0; col < 4; col++) {
+                    if (p.yellow[0][col] && p.yellow[1][col] && p.yellow[2][col] && p.yellow[3][col]) {
+                        yellowScore += colPoints[col];
+                    }
+                }
+                const blueCount = p.blue.filter((x: boolean) => x).length;
+                const blueScore = blueCount > 0 ? BLUE_POINTS[blueCount - 1] : 0;
+                const greenScore = p.green > 0 ? GREEN_POINTS[p.green - 1] : 0;
+                const orangeScore = p.orange.reduce((sum: number, v: number | null) => sum + (v || 0), 0);
+                const purpleScore = p.purple.reduce((sum: number, v: number | null) => sum + (v || 0), 0);
+                const minScore = Math.min(yellowScore, blueScore, greenScore, orangeScore, purpleScore);
+                const maxScore = Math.max(yellowScore, blueScore, greenScore, orangeScore, purpleScore);
+                const total = yellowScore + blueScore + greenScore + orangeScore + purpleScore + minScore * p.foxesTotal;
+                return {
+                    clientId,
+                    score: total,
+                    tiebreakers: [maxScore]
+                };
+            }),
+            { scoreUnit: 'pts', details: data.isSolo ? 'Solo mode' : undefined }
+        );
     },
 
     methods: {

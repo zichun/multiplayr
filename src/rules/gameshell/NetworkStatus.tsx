@@ -366,6 +366,19 @@ export class ClientNetworkView extends React.Component<
                         <FontAwesomeIcon icon="wifi" style={{ marginRight: '10px', color: '#3498db' }} />
                         Network Status
                     </h2>
+                    <div className="lobby-info-badges">
+                        <a
+                            className="info-badge save-badge"
+                            href="stats.html"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{ textDecoration: 'none' }}
+                            title="Open your recorded Multiplayr game statistics in a new tab"
+                        >
+                            <FontAwesomeIcon icon="trophy" style={{ marginRight: '6px' }} />
+                            Game stats
+                        </a>
+                    </div>
                 </div>
                 <HostLinkPanel diagnostics={this.state.diagnostics} />
                 <NetworkPanel

@@ -21,7 +21,8 @@ import {
     createDataExchangeSetViewPacket,
     createDataExchangeExecMethodPacket,
     createDataExchangeGetRulePacket,
-    createDataExchangeClientReadyPacket
+    createDataExchangeClientReadyPacket,
+    createDataExchangeGameResultPacket
 } from '../../common/messages';
 
 import {
@@ -32,7 +33,8 @@ import {
     CallbackType,
     PacketType,
     ClientDataExchangeInterface,
-    ClientSessionInterface
+    ClientSessionInterface,
+    GameRecordPayload
 } from '../../common/interfaces';
 
 export class DataExchange implements ClientDataExchangeInterface {
@@ -158,6 +160,20 @@ export class DataExchange implements ClientDataExchangeInterface {
         return this.session.sendMessage(clientId, packet, cb);
     }
 
+    public sendGameResult(
+        clientId: string,
+        record: GameRecordPayload,
+        cb?: CallbackType<ReturnPacketType>
+    ) {
+        if (!this.session.isHost()) {
+            return returnError(cb, 'Only host can send game results.');
+        }
+
+        const packet = createDataExchangeGameResultPacket(record);
+
+        return this.session.sendMessage(clientId, packet, cb);
+    }
+
     public execMethod(
         method: string,
         args: any,
@@ -203,6 +219,9 @@ export class DataExchange implements ClientDataExchangeInterface {
 
         case DataExchangeMessageType.SetView:
             return this.serviceSetView(packet, cb);
+
+        case DataExchangeMessageType.GameResult:
+            return this.serviceGameResult(packet, cb);
 
         case DataExchangeMessageType.GetRule:
             if (!this.session.isHost()) {
@@ -298,6 +317,21 @@ export class DataExchange implements ClientDataExchangeInterface {
                                         props,
                                         this.gameObj.container,
                                         cb);
+    }
+
+    private serviceGameResult(
+        packet: PacketType,
+        cb?: CallbackType<ReturnPacketType>
+    ) {
+        if (this.session.isHost()) {
+            return returnError(cb, 'Host cannot service GameResult request.');
+        } else if (!packet.dxc || !packet.dxc.gameResultProp || !packet.dxc.gameResultProp.record) {
+            return returnError(cb, 'invalid data packet (missing dxc.gameResultProp.record key).');
+        }
+
+        const record = packet.dxc.gameResultProp.record;
+        this.gameObj.receiveGameResult(record);
+        return returnSuccess(cb, 'gameResult', record.matchId);
     }
 
 }

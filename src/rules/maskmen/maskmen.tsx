@@ -26,7 +26,8 @@ import {
     MaskmenBackToLobby
 } from './MaskmenMethods';
 
-import { MaskmenGameState } from './MaskmenGameState';
+import { MaskmenGameState, GameStatus } from './MaskmenGameState';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 export const MaskmenRule: GameRuleInterface = {
     name: 'maskmen',
@@ -120,6 +121,31 @@ export const MaskmenRule: GameRuleInterface = {
         });
 
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (!gameState.get_player_ids) {
+            gameState = MaskmenGameState.from_data(gameState.data, gameState.playerIds);
+        }
+        const data = gameState.get_data();
+        if (data.status !== GameStatus.GameOver) return null;
+
+        return buildCompetitiveReport(
+            data.playerIds.map((clientId: string) => {
+                const p = data.players[clientId];
+                const score = p ? p.score : 0;
+                const belts = p ? (p.seasonsWon || 0) : 0;
+                return {
+                    clientId,
+                    score,
+                    tiebreakers: [belts],
+                    scoreLabel: `${score} pts (${belts} ${belts === 1 ? 'belt' : 'belts'})`
+                };
+            })
+        );
     },
 
     methods: {

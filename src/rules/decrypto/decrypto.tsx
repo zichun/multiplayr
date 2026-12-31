@@ -109,6 +109,51 @@ export const DecryptoRule: GameRuleInterface = {
         return true;
     },
 
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started') || mp.getData('gameState') !== DecryptoGameState.GameOver) {
+            return null;
+        }
+        const interception: number[] = mp.getData('interception') || [0, 0];
+        const miscommunication: number[] = mp.getData('miscommunication') || [0, 0];
+        const teamNames = ['Blue', 'Orange'];
+
+        const t0Win = interception[0] >= 2 || miscommunication[1] >= 2;
+        const t1Win = interception[1] >= 2 || miscommunication[0] >= 2;
+        let winIdx: number | null = null;
+        if (t0Win && !t1Win) {
+            winIdx = 0;
+        } else if (t1Win && !t0Win) {
+            winIdx = 1;
+        } else {
+            const net0 = interception[0] - miscommunication[0];
+            const net1 = interception[1] - miscommunication[1];
+            if (net0 > net1) winIdx = 0;
+            else if (net1 > net0) winIdx = 1;
+        }
+
+        const players: any[] = [];
+        mp.playersForEach((clientId: string) => {
+            const t = mp.getPlayerData(clientId, 'team') || 0;
+            const i = interception[t] || 0;
+            const m = miscommunication[t] || 0;
+            players.push({
+                clientId,
+                team: teamNames[t] || `Team ${t + 1}`,
+                score: i - m,
+                scoreLabel: `${i} int / ${m} mis`,
+                won: winIdx !== null ? t === winIdx : false
+            });
+        });
+
+        return {
+            mode: 'team',
+            players,
+            outcome: winIdx === null ? 'draw' : undefined,
+            winningTeam: winIdx !== null ? teamNames[winIdx] : undefined,
+            resultSummary: winIdx !== null ? `${teamNames[winIdx]} team wins` : 'Draw'
+        };
+    },
+
     methods: {
         'startGame': DecryptoStartGame,
         'newGame': DecryptoNewGame,

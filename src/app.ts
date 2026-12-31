@@ -27,6 +27,7 @@ const paths = {
     'join': 'join.html',
     'host_p2p': 'host_p2p.html',
     'join_p2p': 'join_p2p.html',
+    'stats': 'stats.html',
     'debug': 'debug.html'
 };
 

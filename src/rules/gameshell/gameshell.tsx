@@ -1034,6 +1034,17 @@ export const Shell: GameRuleInterface = {
                                         Download save
                                     </button>
                                 ) : null}
+                                <a
+                                    className="info-badge save-badge"
+                                    href="stats.html"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{ textDecoration: 'none' }}
+                                    title="Open your recorded Multiplayr game statistics in a new tab"
+                                >
+                                    <FontAwesomeIcon icon="trophy" style={{ marginRight: '6px' }} />
+                                    Game stats
+                                </a>
                             </div>
                             {this.state.saveError ? (
                                 <div className="save-error">

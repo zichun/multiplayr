@@ -31,6 +31,7 @@ import {
 } from './SeaSaltMethods';
 
 import { SeaSaltGameState, Phase } from './SeaSaltGameState';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 export const SeaSaltRule: GameRuleInterface = {
     name: 'seasalt',
@@ -150,6 +151,29 @@ export const SeaSaltRule: GameRuleInterface = {
         mp.playersForEach((clientId) => mp.setView(clientId, 'mainpage'));
 
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (typeof gameState.get_data !== 'function') {
+            gameState = SeaSaltGameState.from_data(gameState.data, gameState.playerIds);
+        }
+        const s = gameState.get_data();
+        if (s.status !== Phase.GameOver && !s.winnerId) return null;
+
+        return buildCompetitiveReport(
+            s.playerIds.map((clientId: string) => ({
+                clientId,
+                rankTier: s.winnerId ? (clientId === s.winnerId ? 0 : 1) : undefined,
+                score: s.players[clientId] ? s.players[clientId].score : 0
+            })),
+            {
+                scoreUnit: 'pts',
+                details: s.winReason === 'mermaids' ? 'Won with 4 Mermaids' : undefined
+            }
+        );
     },
 
     methods: {

@@ -28,7 +28,8 @@ import {
     StartupsBackToLobby
 } from './StartupsMethods';
 
-import { StartupsGameState } from './StartupsGameState';
+import { StartupsGameState, GameStatus } from './StartupsGameState';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 export const StartupsRule: GameRuleInterface = {
     name: 'startups',
@@ -103,6 +104,27 @@ export const StartupsRule: GameRuleInterface = {
         });
 
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (!gameState.get_player_ids) {
+            gameState = StartupsGameState.from_data(gameState.data, gameState.playerIds);
+        }
+        const data = gameState.get_data();
+        if (data.status !== GameStatus.GameOver) return null;
+
+        const ids: string[] = gameState.get_player_ids();
+        return buildCompetitiveReport(
+            ids.map((clientId) => {
+                const p = data.players[clientId];
+                const total = (p ? p.coins1 : 0) + (p ? p.coins3 * 3 : 0);
+                return { clientId, score: total };
+            }),
+            { scoreUnit: 'pts' }
+        );
     },
 
     methods: {

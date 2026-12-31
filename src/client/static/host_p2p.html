@@ -62,7 +62,36 @@
             /* ---------- Header ---------- */
             .site-header {
                 margin-bottom: 48px;
+                display: flex;
+                align-items: flex-end;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 20px;
             }
+            .site-header__nav {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 10px;
+                align-items: center;
+            }
+            .site-header__pill {
+                display: inline-flex;
+                align-items: center;
+                gap: 7px;
+                font-family: 'Outfit', sans-serif;
+                font-size: 0.92rem;
+                font-weight: 800;
+                padding: 10px 18px;
+                border-radius: 999px;
+                background: var(--surface);
+                border: 1px solid var(--hairline);
+                color: var(--ink);
+                text-decoration: none;
+                transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+            }
+            .site-header__pill:hover { background: var(--ink); color: var(--cream); transform: translateY(-1px); }
+            .site-header__pill--stats { background: var(--navy); border-color: var(--navy); color: var(--cream); }
+            .site-header__pill--stats:hover { background: #263d5e; border-color: #263d5e; color: var(--cream); }
 
             .site-header__marks {
                 display: flex;
@@ -435,7 +464,13 @@
             }
 
             /* ---------- Join action ---------- */
-            #actions { margin-top: 56px; }
+            #actions {
+                margin-top: 56px;
+                display: flex;
+                flex-wrap: wrap;
+                gap: 14px;
+                align-items: center;
+            }
             .join-p2p-btn {
                 display: inline-block;
                 background: var(--coral);
@@ -450,6 +485,20 @@
                 transition: background-color 0.15s ease, transform 0.1s ease;
             }
             .join-p2p-btn:hover { background: #c9432a; color: var(--cream); transform: translateY(-2px); }
+            .stats-nav-btn {
+                display: inline-block;
+                background: var(--navy);
+                color: var(--cream);
+                font-family: 'Outfit', sans-serif;
+                font-size: 1.05rem;
+                font-weight: 800;
+                letter-spacing: 0.01em;
+                padding: 15px 30px;
+                border-radius: 999px;
+                text-decoration: none;
+                transition: background-color 0.15s ease, transform 0.1s ease;
+            }
+            .stats-nav-btn:hover { background: #263d5e; color: var(--cream); transform: translateY(-2px); }
 
             /* ---------- Build version badge ---------- */
             .build-badge {
@@ -472,14 +521,20 @@
     <body>
         <div id="host-setup-ui" class="container">
             <header class="site-header">
-                <div class="site-header__marks" aria-hidden="true">
-                    <span class="m-sq"></span>
-                    <span class="m-cir"></span>
-                    <span class="m-tri"></span>
-                    <span class="m-navy"></span>
+                <div>
+                    <div class="site-header__marks" aria-hidden="true">
+                        <span class="m-sq"></span>
+                        <span class="m-cir"></span>
+                        <span class="m-tri"></span>
+                        <span class="m-navy"></span>
+                    </div>
+                    <h1 class="site-title">Multiplayr</h1>
+                    <p class="site-subtitle">Peer-to-peer game night. Filter by what you feel like playing, then pick a game to host.</p>
                 </div>
-                <h1 class="site-title">Multiplayr</h1>
-                <p class="site-subtitle">Peer-to-peer game night. Filter by what you feel like playing, then pick a game to host.</p>
+                <nav class="site-header__nav" aria-label="Navigation">
+                    <a href="stats.html" class="site-header__pill site-header__pill--stats"><i class="fa fa-bar-chart"></i> Game stats</a>
+                    <a href="join_p2p.html" class="site-header__pill">Join a game</a>
+                </nav>
             </header>
 
             <div id="room-info" class="connecting">
@@ -493,7 +548,8 @@
             <div id="rules" class="game-grid"></div>
 
             <div id="actions">
-                <a href="/join_p2p.html" class="join-p2p-btn">Join a P2P Game</a>
+                <a href="join_p2p.html" class="join-p2p-btn">Join a P2P Game</a>
+                <a href="stats.html" class="stats-nav-btn"><i class="fa fa-bar-chart" style="margin-right: 8px;"></i>Game Stats</a>
             </div>
         </div>
 

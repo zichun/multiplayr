@@ -32,7 +32,7 @@ import {
     CockroachBackToLobby
 } from './CockroachMethods';
 
-import { CockroachGameState } from './CockroachGameState';
+import { CockroachGameState, GameStatus } from './CockroachGameState';
 
 export interface CPPlayer {
     name: string;
@@ -153,6 +153,28 @@ export const CockroachRule: GameRuleInterface = {
         });
 
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (typeof gameState.get_data !== 'function') {
+            gameState = CockroachGameState.from_data(gameState.data, gameState.playerIds);
+        }
+        const d = gameState.get_data();
+        if (d.status !== GameStatus.GameOver || !d.loserId) return null;
+
+        const loserRank = d.playerIds.length;
+        return {
+            mode: 'competitive',
+            players: d.playerIds.map((clientId: string) => ({
+                clientId,
+                position: clientId === d.loserId ? loserRank : 1,
+                won: clientId !== d.loserId,
+                resultLabel: clientId === d.loserId ? 'Lost' : 'Survived'
+            }))
+        };
     },
 
     methods: {

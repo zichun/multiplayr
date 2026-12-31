@@ -14,6 +14,7 @@ import './whitehall.scss';
 import { GameRuleInterface, MPType } from '../../common/interfaces';
 import {
     DEFAULT_OPTIONS,
+    Phase,
     WhitehallGameState,
     WhitehallOptions,
 } from './WhitehallGameState';
@@ -110,6 +111,42 @@ export const WhitehallRule: GameRuleInterface = {
         mp.setView(mp.hostId, 'mainpage');
         mp.playersForEach(clientId => mp.setView(clientId, 'mainpage'));
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (typeof gameState.get_data !== 'function') {
+            gameState = WhitehallGameState.from_data(gameState.data, gameState.playerIds);
+        }
+        const g = gameState as WhitehallGameState;
+        const d = g.get_data();
+        if (d.phase !== Phase.GameOver || !d.winner) return null;
+
+        const jackWon = d.winner === 'jack';
+        const winningTeam = jackWon ? 'Jack' : 'Investigators';
+        let details: string | undefined;
+        if (d.winReason === 'all_discoveries') details = 'Jack reached all 4 Discovery Locations';
+        else if (d.winReason === 'arrested') details = 'Jack was arrested';
+        else if (d.winReason === 'trapped') details = 'Jack was cornered with no legal moves';
+        else if (d.winReason === 'out_of_moves') details = 'Jack ran out of moves';
+
+        return {
+            mode: 'team',
+            winningTeam,
+            resultSummary: `${winningTeam} win`,
+            details,
+            players: g.playerIds.map((clientId: string) => {
+                const isJack = clientId === d.jackId;
+                return {
+                    clientId,
+                    team: isJack ? 'Jack' : 'Investigators',
+                    won: isJack ? jackWon : !jackWon
+                };
+            }),
+            matchKey: d.gameId
+        };
     },
 
     methods: {

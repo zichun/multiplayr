@@ -210,6 +210,53 @@ export const JibberJabbleRule: GameRuleInterface = {
         return true;
     },
 
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        const raw = mp.getData('gameState');
+        if (!raw) return null;
+        const gs = rehydrate(raw);
+        const d = gs.get_data();
+        if (!d || !d.lanes || d.phase !== Phase.Done) return null;
+
+        const order = gs.get_player_order();
+        if (d.teamMode) {
+            const winIdx = gs.winner();
+            const winningTeam = winIdx !== null ? TEAMS[winIdx].name : undefined;
+            const players = order.map((clientId) => {
+                const li = Math.max(0, gs.laneOf(clientId));
+                const score = d.lanes[li] ? d.lanes[li].score : 0;
+                return {
+                    clientId,
+                    team: TEAMS[li].name,
+                    score,
+                    scoreLabel: `${score} pts`,
+                    won: winIdx !== null ? li === winIdx : false
+                };
+            });
+            return {
+                mode: 'team',
+                players,
+                outcome: winIdx === null ? 'draw' : undefined,
+                winningTeam,
+                resultSummary: winIdx !== null
+                    ? `${TEAMS[winIdx].name} wins (${d.lanes[0].score}–${d.lanes[1].score})`
+                    : `Draw (${d.lanes[0].score}–${d.lanes[1].score})`
+            };
+        }
+
+        const score = d.lanes[0] ? d.lanes[0].score : 0;
+        const rank = gs.rank(0);
+        const won = rank.idx >= 2;
+        return {
+            mode: 'cooperative',
+            outcome: won ? 'win' : 'loss',
+            teamScore: score,
+            teamScoreMax: d.rounds,
+            resultSummary: `${score}/${d.rounds} — ${rank.title}`,
+            players: order.map((clientId) => ({ clientId, score, scoreLabel: `${score}/${d.rounds}`, won }))
+        };
+    },
+
     methods: {
         'startGame': JJStartGame,
         'setOption': JJSetOption,

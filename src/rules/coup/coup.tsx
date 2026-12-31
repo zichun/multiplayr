@@ -342,6 +342,30 @@ export const CoupRule: GameRuleInterface = {
         return true;
     },
 
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started') || mp.getData('gameState') !== CoupGameState.GameOver) {
+            return null;
+        }
+        const playerIds: string[] = [];
+        let winnerId: string | null = null;
+        mp.playersForEach((clientId: string) => {
+            playerIds.push(clientId);
+            if (!mp.getPlayerData(clientId, 'isDead')) {
+                winnerId = clientId;
+            }
+        });
+        if (!winnerId) return null;
+        return {
+            mode: 'competitive',
+            players: playerIds.map((clientId) => ({
+                clientId,
+                position: clientId === winnerId ? 1 : 2,
+                won: clientId === winnerId,
+                resultLabel: clientId === winnerId ? 'Last standing' : 'Eliminated'
+            }))
+        };
+    },
+
     methods: {
         'startGame': CoupStartGame,
         'newGame': CoupNewGame,

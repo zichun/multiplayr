@@ -20,6 +20,12 @@ import { ClientTransportInterface } from '../../common/interfaces';
 import DataExchange from './dxc';
 import Session from './session';
 import { createSaveFile, getSessionStore, SaveFile } from './savedsessions';
+import {
+    GameStatsStore,
+    getGameDisplayName,
+    getStatsStore,
+    localizeRecord
+} from './gamestats';
 
 import * as DOM from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -44,7 +50,11 @@ import {
     DataStoreType,
     ReturnPacketType,
     GameRuleInterface,
-    ViewCallbackType
+    ViewCallbackType,
+    GameOutcomeReport,
+    GameRecord,
+    GameRecordPayload,
+    GameRecordPlayer
 } from '../../common/interfaces';
 
 export class GameObject {
@@ -65,6 +75,19 @@ export class GameObject {
     private pendingAction: { clientId: string, method: string } | null = null;
     private methodDepth = 0;
     private restoringHistory = false;
+
+    // Match timing & automatic game-result propagation (root GameObject only).
+    private matchId: string | null = null;
+    private matchStartedAt: number | null = null;
+    private matchSegmentStartedAt: number | null = null;
+    private matchAccumulatedMs = 0;
+    private matchSeq = 0;
+    private matchActive = false;
+    private matchEnded = false;
+    private lastMatchKey: string | number | undefined = undefined;
+    private recordedResults: GameRecordPayload[] = [];
+    private statsStoreOverride: GameStatsStore | null | undefined = undefined;
+    private onGameResultCallback: ((record: GameRecord) => void) | null = null;
 
     private namespace: string;
     private parent: GameObject;
@@ -227,6 +250,7 @@ export class GameObject {
 
             this.clientId = clientId;
             this.roomId = roomId;
+            this.ruleName = res.message;
             this.isHost = false;
 
             return forwardReturnMessage(res, cb);
@@ -243,6 +267,7 @@ export class GameObject {
             }
 
             this.roomId = roomId;
+            this.ruleName = res.message;
             this.isHost = false;
 
             return forwardReturnMessage(res, cb);
@@ -626,6 +651,13 @@ export class GameObject {
 
         if (!this.parent) {
             this.tick();
+            // Replay any completed match results from this room so clients that
+            // reconnected after game-over still record the outcome.
+            if (this.recordedResults.length > 0) {
+                this.recordedResults.forEach((rec) => {
+                    this.dxc.sendGameResult(clientId, rec);
+                });
+            }
         }
     }
 
@@ -780,6 +812,10 @@ export class GameObject {
 
                 this.hasDelta = false;
                 const render = this.onDataChange(this.MP, this.rule);
+
+                if (!this.parent) {
+                    this.checkMatchStats();
+                }
 
                 if (!this.parent && this.container) {
                     this.autosave();
@@ -1460,6 +1496,307 @@ export class GameObject {
         return pluginsStore;
     }
 
+    /**
+     * Override the stats store used by this GameObject (primarily for testing).
+     * Pass `null` to disable persistence.
+     */
+    public setStatsStore(store: GameStatsStore | null) {
+        this.statsStoreOverride = store;
+    }
+
+    /**
+     * Register a callback notified whenever this device records a completed match
+     * (either as host or upon receiving a propagated result from the host).
+     */
+    public setGameResultCallback(cb: ((record: GameRecord) => void) | null) {
+        this.onGameResultCallback = cb;
+    }
+
+    /**
+     * Completed match payloads recorded in the current room session (host only).
+     */
+    public getRecordedResults(): GameRecordPayload[] {
+        const root = this.getRootGameObject();
+        return root.recordedResults.slice();
+    }
+
+    /**
+     * Client-side entry point invoked by DXC when the host propagates a completed
+     * game's statistics record.
+     */
+    public receiveGameResult(payload: GameRecordPayload) {
+        if (!payload || !payload.matchId) {
+            return;
+        }
+        this.persistGameResult(payload, false);
+    }
+
+    private resolveStatsStore(): GameStatsStore | null {
+        if (this.statsStoreOverride !== undefined) {
+            return this.statsStoreOverride;
+        }
+        if ((this.ruleName && this.ruleName.endsWith('-debug')) ||
+            (this.rule && this.rule.name === 'debugger')) {
+            return null;
+        }
+        if (!this.container) {
+            return null;
+        }
+        return getStatsStore();
+    }
+
+    private persistGameResult(payload: GameRecordPayload, wasHost: boolean) {
+        const localized = localizeRecord(payload, this.clientId || null, wasHost, Date.now());
+        const store = this.resolveStatsStore();
+        if (store) {
+            store.queue(localized);
+        }
+        if (this.onGameResultCallback) {
+            try {
+                this.onGameResultCallback(localized);
+            } catch (e) {
+                console.error('onGameResultCallback threw:', e);
+            }
+        }
+    }
+
+    private getCanonicalRuleName(): string {
+        const raw = this.ruleName || (this.rule && this.rule.name) || 'unknown';
+        return raw.replace(/-debug$/, '');
+    }
+
+    private getCurrentActiveDurationMs(now: number = Date.now()): number {
+        const seg = this.matchSegmentStartedAt !== null
+            ? Math.max(0, now - this.matchSegmentStartedAt)
+            : 0;
+        return Math.max(0, this.matchAccumulatedMs + seg);
+    }
+
+    private startNewMatchTracking(matchKey: string | number | undefined) {
+        const now = Date.now();
+        this.matchSeq += 1;
+        const rand = Math.random().toString(36).slice(2, 8);
+        const roomPart = (this.roomId || 'local').replace(/[^a-zA-Z0-9_-]/g, '');
+        this.matchId = `${this.getCanonicalRuleName()}-${roomPart}-${now}-${this.matchSeq}-${rand}`;
+        this.matchStartedAt = now;
+        this.matchSegmentStartedAt = now;
+        this.matchAccumulatedMs = 0;
+        this.matchActive = true;
+        this.matchEnded = false;
+        this.lastMatchKey = matchKey;
+    }
+
+    private resetMatchTracking() {
+        this.matchId = null;
+        this.matchStartedAt = null;
+        this.matchSegmentStartedAt = null;
+        this.matchAccumulatedMs = 0;
+        this.matchActive = false;
+        this.matchEnded = false;
+        this.lastMatchKey = undefined;
+    }
+
+    private isMatchStarted(): boolean {
+        const lobbyPlugin = this.plugins && this.plugins['lobby'];
+        if (lobbyPlugin) {
+            try {
+                return !!lobbyPlugin.getData('started');
+            } catch (e) {
+                return false;
+            }
+        }
+        return Array.isArray(this.clients) && this.clients.length > 0;
+    }
+
+    private enrichResultPlayers(players: GameRecordPlayer[]): GameRecordPlayer[] {
+        const identityById: { [id: string]: { name: string; icon?: number; accent?: string } } = {};
+        const lobbyPlugin = this.plugins && this.plugins['lobby'];
+        if (lobbyPlugin) {
+            try {
+                const hostName = lobbyPlugin.getData('name');
+                const hostIcon = lobbyPlugin.getData('icon');
+                const hostAccent = lobbyPlugin.getData('accent');
+                identityById[this.clientId] = {
+                    name: hostName && String(hostName).trim() ? String(hostName).trim() : 'Host',
+                    icon: typeof hostIcon === 'number' ? hostIcon : undefined,
+                    accent: hostAccent ? String(hostAccent) : undefined
+                };
+            } catch (e) {
+                // ignore if host lobby data unavailable
+            }
+            (this.clients || []).forEach((cid, i) => {
+                try {
+                    const name = lobbyPlugin.getPlayerData(cid, 'name');
+                    const icon = lobbyPlugin.getPlayerData(cid, 'icon');
+                    const accent = lobbyPlugin.getPlayerData(cid, 'accent');
+                    identityById[cid] = {
+                        name: name && String(name).trim() ? String(name).trim() : `Player ${i + 1}`,
+                        icon: typeof icon === 'number' ? icon : undefined,
+                        accent: accent ? String(accent) : undefined
+                    };
+                } catch (e) {
+                    // ignore if client data missing
+                }
+            });
+        }
+
+        return (players || []).map((p, idx) => {
+            const lobbyInfo = identityById[p.clientId];
+            const name = (p.name && String(p.name).trim())
+                ? String(p.name).trim()
+                : (lobbyInfo ? lobbyInfo.name : `Player ${idx + 1}`);
+            const enriched: GameRecordPlayer = {
+                ...p,
+                name
+            };
+            if (enriched.icon === undefined && lobbyInfo && lobbyInfo.icon !== undefined) {
+                enriched.icon = lobbyInfo.icon;
+            }
+            if (!enriched.accent && lobbyInfo && lobbyInfo.accent) {
+                enriched.accent = lobbyInfo.accent;
+            }
+            return enriched;
+        });
+    }
+
+    private buildDefaultResultSummary(report: GameOutcomeReport, players: GameRecordPlayer[]): string {
+        if (report.resultSummary) {
+            return report.resultSummary;
+        }
+        if (report.mode === 'cooperative') {
+            const base = report.outcome === 'win' ? 'Victory' : (report.outcome === 'loss' ? 'Defeat' : 'Finished');
+            if (typeof report.teamScore === 'number') {
+                return typeof report.teamScoreMax === 'number'
+                    ? `${base} (${report.teamScore}/${report.teamScoreMax})`
+                    : `${base} (${report.teamScore})`;
+            }
+            return base;
+        }
+        if (report.mode === 'team') {
+            if (report.outcome === 'draw') return 'Draw';
+            if (report.winningTeam) return `${report.winningTeam} wins`;
+            return 'Finished';
+        }
+        if (report.outcome === 'draw') {
+            return 'Draw';
+        }
+        const winners = players.filter((p) => p.won || p.position === 1);
+        if (winners.length === 0) {
+            return 'No winner';
+        }
+        const names = winners.map((w) => w.name || 'Player').join(' & ');
+        const scorePart = winners[0].scoreLabel ? ` (${winners[0].scoreLabel})` : '';
+        return winners.length === 1
+            ? `${names} wins${scorePart}`
+            : `${names} tie for 1st${scorePart}`;
+    }
+
+    private checkMatchStats() {
+        if (!this.isHost || this.parent || !this.rule || typeof this.rule.getGameResult !== 'function') {
+            return;
+        }
+
+        if (!this.isMatchStarted()) {
+            if (this.matchActive) {
+                this.resetMatchTracking();
+            }
+            return;
+        }
+
+        let report: GameOutcomeReport | null = null;
+        try {
+            report = this.rule.getGameResult(this.MP);
+        } catch (e) {
+            console.error('Error evaluating getGameResult:', e);
+            return;
+        }
+
+        if (!this.matchActive) {
+            this.startNewMatchTracking(report ? report.matchKey : undefined);
+        } else if (this.matchEnded && report === null) {
+            if (this.restoringHistory) {
+                // Host undid from game-over: keep same matchId & resume timer.
+                this.matchEnded = false;
+                this.matchSegmentStartedAt = Date.now();
+            } else {
+                // Rematch / Play Again started directly without returning to lobby.
+                this.startNewMatchTracking(undefined);
+            }
+        } else if (
+            report !== null &&
+            report.matchKey !== undefined &&
+            this.lastMatchKey !== undefined &&
+            report.matchKey !== this.lastMatchKey
+        ) {
+            // New match ended with a distinct engine matchKey.
+            this.startNewMatchTracking(report.matchKey);
+        }
+
+        if (report !== null && !this.matchEnded) {
+            const endedAt = Date.now();
+            if (this.matchStartedAt === null) {
+                this.matchStartedAt = endedAt;
+            }
+            const durationMs = this.getCurrentActiveDurationMs(endedAt);
+            this.matchAccumulatedMs = durationMs;
+            this.matchSegmentStartedAt = null;
+            this.matchEnded = true;
+            this.lastMatchKey = report.matchKey;
+
+            const enrichedPlayers = this.enrichResultPlayers(report.players);
+            const canonicalRule = this.getCanonicalRuleName();
+            const payload: GameRecordPayload = {
+                matchId: this.matchId,
+                ruleName: canonicalRule,
+                gameName: getGameDisplayName(canonicalRule),
+                roomId: this.roomId || '',
+                startedAt: this.matchStartedAt,
+                endedAt,
+                durationMs,
+                mode: report.mode,
+                players: enrichedPlayers,
+                outcome: report.outcome,
+                resultSummary: this.buildDefaultResultSummary(report, enrichedPlayers),
+                winningTeam: report.winningTeam,
+                teamScore: report.teamScore,
+                teamScoreMax: report.teamScoreMax,
+                details: report.details
+            };
+
+            const existingIdx = this.recordedResults.findIndex((r) => r.matchId === payload.matchId);
+            if (existingIdx >= 0) {
+                this.recordedResults[existingIdx] = payload;
+            } else {
+                this.recordedResults.push(payload);
+            }
+
+            // Record on host device
+            this.persistGameResult(payload, true);
+
+            // Propagate to all connected, ready client devices
+            (this.clients || []).forEach((cid) => {
+                if (this.clientsData[cid] && this.clientsData[cid].active && this.clientsData[cid].ready) {
+                    this.dxc.sendGameResult(cid, payload);
+                }
+            });
+        }
+    }
+
+    private getStateWithMatchMeta(): string {
+        const base = JSON.parse(this.getState());
+        base.__matchMeta = {
+            matchId: this.matchId,
+            matchStartedAt: this.matchStartedAt,
+            matchAccumulatedMs: this.getCurrentActiveDurationMs(),
+            matchSeq: this.matchSeq,
+            matchActive: this.matchActive,
+            matchEnded: this.matchEnded,
+            lastMatchKey: this.lastMatchKey,
+            recordedResults: this.recordedResults
+        };
+        return JSON.stringify(base);
+    }
+
     private autosave() {
         const store = getSessionStore();
         if (!store || this.autosaveSuspended || !this.ruleName || !this.roomId) {
@@ -1470,7 +1807,7 @@ export class GameObject {
             ruleName: this.ruleName,
             roomId: this.roomId,
             clientId: this.clientId,
-            gameState: this.getState(),
+            gameState: this.getStateWithMatchMeta(),
             players: this.getSavePlayerNames()
         });
     }
@@ -1498,7 +1835,7 @@ export class GameObject {
             ruleName: this.ruleName,
             roomId: this.roomId,
             clientId: this.clientId,
-            gameState: this.getState(),
+            gameState: this.getStateWithMatchMeta(),
             players: this.getSavePlayerNames()
         });
     }
@@ -1623,6 +1960,19 @@ export class GameObject {
         this.setHostStore(state.hostStore);
         this.setClientsStore(state.clientsStore, mapPlayers);
         this.setPluginsStore(state.pluginsStore, mapPlayers);
+
+        if (!this.parent && state.__matchMeta && !this.restoringHistory) {
+            const meta = state.__matchMeta;
+            this.matchId = typeof meta.matchId === 'string' ? meta.matchId : null;
+            this.matchStartedAt = typeof meta.matchStartedAt === 'number' ? meta.matchStartedAt : null;
+            this.matchAccumulatedMs = typeof meta.matchAccumulatedMs === 'number' ? Math.max(0, meta.matchAccumulatedMs) : 0;
+            this.matchSeq = typeof meta.matchSeq === 'number' ? meta.matchSeq : 0;
+            this.matchActive = !!meta.matchActive;
+            this.matchEnded = !!meta.matchEnded;
+            this.lastMatchKey = meta.lastMatchKey;
+            this.matchSegmentStartedAt = this.matchActive && !this.matchEnded ? Date.now() : null;
+            this.recordedResults = Array.isArray(meta.recordedResults) ? meta.recordedResults.slice() : [];
+        }
 
         if (!this.parent) {
             this.dataChange(true);

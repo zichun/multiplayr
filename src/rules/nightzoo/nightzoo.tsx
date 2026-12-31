@@ -27,6 +27,7 @@ import {
 } from './NightZooMethods';
 
 import { NightZooGameState } from './NightZooGameState';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 function rehydrate(raw: any): NightZooGameState {
     return typeof raw?.get_data === 'function'
@@ -136,6 +137,33 @@ export const NightZooRule: GameRuleInterface = {
 
         order.forEach(setProps);
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        const raw = mp.getData('gameState');
+        if (!raw) return null;
+        const gs = rehydrate(raw);
+        const phase = gs.get_phase();
+        if (phase !== 'scoring' && phase !== 'finished') return null;
+
+        const order = gs.get_player_order();
+        const scores = gs.get_scores() || {};
+        const winners = gs.get_winners() || [];
+        return buildCompetitiveReport(
+            order.map((clientId) => {
+                const sc = scores[clientId];
+                const total = sc ? sc.total : 0;
+                const animals = sc ? (sc.animalsInZoo || 0) : 0;
+                return {
+                    clientId,
+                    score: total,
+                    tiebreakers: [animals],
+                    won: winners.length > 0 ? winners.indexOf(clientId) !== -1 : undefined
+                };
+            }),
+            { scoreUnit: 'VP' }
+        );
     },
 
     methods: {

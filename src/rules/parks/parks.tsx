@@ -17,7 +17,8 @@ import {
     ParksStartGame, ParksSetFirstGame, ParksSetNightfall, ParksSetWildlife, ParksRestartGame, ParksBackToLobby,
     ParksPickYear, ParksMoveToSite, ParksMoveToEnd, ParksTent, ParksRespond
 } from './ParksMethods';
-import { ParksGameState, RANGER } from './ParksGameState';
+import { ParksGameState, Phase, RANGER } from './ParksGameState';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 function rehydrateGS(raw: any): ParksGameState {
     return typeof raw.get_data === 'function' ? raw : ParksGameState.from_data(raw.data, raw.playerIds);
@@ -98,6 +99,33 @@ export const ParksRule: GameRuleInterface = {
         mp.setView(mp.hostId, 'mainpage');
         mp.playersForEach((clientId) => mp.setView(clientId, 'mainpage'));
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        const raw = mp.getData('gameState');
+        if (!raw) return null;
+        const gs = rehydrateGS(raw);
+        if (gs.get_phase() !== Phase.Over) return null;
+
+        const d = gs.get_data();
+        const order = gs.get_player_order();
+        const scores = d.scores || {};
+        const winners: string[] = d.winners || [];
+        return buildCompetitiveReport(
+            order.map((clientId) => {
+                const sc = scores[clientId];
+                const total = sc ? sc.total : 0;
+                const parksVisited = sc ? (sc.parksVisited || 0) : 0;
+                return {
+                    clientId,
+                    score: total,
+                    tiebreakers: [parksVisited],
+                    won: winners.length > 0 ? winners.indexOf(clientId) !== -1 : undefined
+                };
+            }),
+            { scoreUnit: 'pts', details: gs.isSolo() ? 'Solo mode' : undefined }
+        );
     },
 
     methods: {

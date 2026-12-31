@@ -37,6 +37,7 @@ import {
 } from './SkullMethods';
 
 import { SkullGameState, Phase, DiscKind, RevealEntry } from './SkullGameState';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 export const SkullRule: GameRuleInterface = {
     name: 'skull',
@@ -174,6 +175,33 @@ export const SkullRule: GameRuleInterface = {
         });
 
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (typeof gameState.get_data !== 'function') {
+            gameState = SkullGameState.from_data(gameState.data, gameState.playerIds);
+        }
+        const d = gameState.get_data();
+        if (d.status !== Phase.GameOver && !d.winnerId) return null;
+
+        return buildCompetitiveReport(
+            d.playerIds.map((clientId: string) => {
+                const p = d.players[clientId];
+                const wins = p ? p.wins : 0;
+                const discs = p ? (p.ownedFlowers + p.ownedSkulls) : 0;
+                return {
+                    clientId,
+                    rankTier: d.winnerId ? (clientId === d.winnerId ? 0 : 1) : undefined,
+                    score: wins,
+                    tiebreakers: [discs],
+                    scoreLabel: `${wins} ${wins === 1 ? 'point' : 'points'}`,
+                    resultLabel: p && p.eliminated ? 'Eliminated' : undefined
+                };
+            })
+        );
     },
 
     methods: {

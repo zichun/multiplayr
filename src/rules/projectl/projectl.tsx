@@ -42,6 +42,7 @@ import {
 
 import { ProjectLGameState, Phase } from './ProjectLGameState';
 import { SHAPE_IDS, SPEED_MOVE_PENALTY_SECONDS } from './ProjectLData';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 function rehydrateGS(raw: any): ProjectLGameState {
     return typeof raw.get_data === 'function'
@@ -271,6 +272,85 @@ export const ProjectLRule: GameRuleInterface = {
         mp.playersForEach((clientId) => mp.setView(clientId, 'mainpage'));
 
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+
+        if (mp.getData('speedMode')) {
+            const order = [mp.hostId as string];
+            mp.playersForEach((c: string) => order.push(c));
+            const states = mp.getData('speedStates') || {};
+            const clears = mp.getData('speedClears') || {};
+            const startEpoch = mp.getData('speedStart') || 0;
+            if (order.length === 0) return null;
+
+            const rows: { clientId: string; totalSec: number; moves: number }[] = [];
+            for (const id of order) {
+                if (!states[id]) return null;
+                const g = rehydrateGS(states[id]);
+                if (!g.get_cleared()) return null;
+                const wallSec = Math.max(0, ((clears[id] || Date.now()) - startEpoch) / 1000);
+                const moves = g.get_move_count();
+                rows.push({
+                    clientId: id,
+                    totalSec: Math.round((wallSec + SPEED_MOVE_PENALTY_SECONDS * moves) * 10) / 10,
+                    moves
+                });
+            }
+            const fmt = (sec: number) => {
+                const m = Math.floor(sec / 60);
+                const s = Math.round(sec % 60);
+                return `${m}:${String(s).padStart(2, '0')}`;
+            };
+            return buildCompetitiveReport(
+                rows.map((r) => ({
+                    clientId: r.clientId,
+                    score: r.totalSec,
+                    scoreLabel: `${fmt(r.totalSec)} (${r.moves} moves)`
+                })),
+                { lowerIsBetter: true, details: 'Speed mode' }
+            );
+        }
+
+        const raw = mp.getData('gameState');
+        if (!raw) return null;
+        const gs = rehydrateGS(raw);
+        const phase = gs.get_phase();
+        if (phase !== Phase.Scoring && phase !== Phase.Finished) return null;
+
+        const order = gs.get_player_order();
+        const scores = gs.get_scores() || {};
+        if (gs.get_mode() === 'solo') {
+            const playerId = order[0];
+            const you = scores[playerId] || 0;
+            const opp = scores['opponent'] || 0;
+            const won = gs.get_solo_result() === 'win';
+            return {
+                mode: 'cooperative',
+                outcome: won ? 'win' : 'loss',
+                teamScore: you,
+                resultSummary: `${won ? 'Victory' : 'Defeat'} (${you} vs AI ${opp})`,
+                details: 'Solo mode',
+                players: [{ clientId: playerId, score: you, scoreLabel: `${you} pts`, won }]
+            };
+        }
+
+        const winnerIds = gs.get_winners() || [];
+        return buildCompetitiveReport(
+            order.map((clientId) => {
+                const p = gs.get_player(clientId);
+                const completed = p ? p.vpPile.length : 0;
+                const pieces = p ? SHAPE_IDS.reduce((a, s) => a + p.supply[s], 0) : 0;
+                return {
+                    clientId,
+                    score: scores[clientId] || 0,
+                    tiebreakers: [completed, pieces],
+                    won: winnerIds.length > 0 ? winnerIds.indexOf(clientId) !== -1 : undefined
+                };
+            }),
+            { scoreUnit: 'pts' }
+        );
     },
 
     methods: {

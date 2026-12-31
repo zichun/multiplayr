@@ -3,6 +3,7 @@
  */
 
 import { IconObject } from '../../client/lib/card-renderer/types';
+import { GameOutcomeReport } from './GameStatsInterfaces';
 
 export type MPType = any;
 
@@ -15,6 +16,7 @@ export interface GameRuleInterface {
     onDataChange(mp: MPType, rule?: GameRuleInterface): boolean;
     methods: {[methodName: string]: (mb: any, clientId: string, ...args: any[]) => any};
     views: { [viewName: string]: any };
+    getGameResult?: (mp: MPType) => GameOutcomeReport | null;
 }
 
 export interface GameRuleWrapperInterface {

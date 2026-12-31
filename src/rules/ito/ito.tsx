@@ -26,7 +26,7 @@ import {
     ItoBackToLobby
 } from './ItoMethods';
 
-import { ItoGameState } from './ItoGameState';
+import { ItoGameState, GameStatus } from './ItoGameState';
 
 export const ItoRule: GameRuleInterface = {
     name: 'ito',
@@ -93,6 +93,34 @@ export const ItoRule: GameRuleInterface = {
         });
 
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (!gameState.get_status) {
+            gameState = ItoGameState.from_data(gameState.data, gameState.playerIds);
+        }
+        const status = gameState.get_status();
+        const lives = gameState.get_lives();
+        const round = gameState.get_round();
+        const isOver =
+            status === GameStatus.Victory ||
+            status === GameStatus.Defeat ||
+            (status === GameStatus.Scoring && (lives <= 0 || round >= 2));
+        if (!isOver) return null;
+
+        const won = status === GameStatus.Victory || (status === GameStatus.Scoring && lives > 0 && round >= 2);
+        const ids: string[] = gameState.get_player_ids ? gameState.get_player_ids() : (gameState.playerIds || []);
+        return {
+            mode: 'cooperative',
+            outcome: won ? 'win' : 'loss',
+            teamScore: lives,
+            resultSummary: `${won ? 'Victory' : 'Defeat'} — Round ${round + 1}, ${lives} ${lives === 1 ? 'life' : 'lives'} left`,
+            players: ids.map((clientId) => ({ clientId, won })),
+            matchKey: `round-${round}`
+        };
     },
 
     methods: {

@@ -238,7 +238,7 @@ function PwaConfig(mode, outputPath) {
         dependencies: PWA_SHELL_DEPENDENCIES,
         cache: {
             type: 'filesystem',
-            name: 'pwa-' + mode,
+            name: 'pwa-' + mode + (outputPath ? '-static' : ''),
             buildDependencies: {
                 config: [__filename]
             }
@@ -310,7 +310,7 @@ function DebuggerPages(outputPath) {
         name: 'debugger-pages',
         cache: {
             type: 'filesystem',
-            name: 'debugger-pages-dev',
+            name: 'debugger-pages-dev' + (outputPath ? '-static' : ''),
             buildDependencies: {
                 config: [__filename]
             }
@@ -330,7 +330,8 @@ function DebuggerPages(outputPath) {
         performance: { hints: false },
         externals: {
             react: 'React',
-            'react-dom': 'ReactDOM'
+            'react-dom': 'ReactDOM',
+            'react-dom/client': 'ReactDOMClient'
         },
         resolve: {
             extensions: ['.tsx', '.ts', '.js'],
@@ -359,11 +360,13 @@ function HostJoinPages(mode, outputPath, isStaticDist) {
     const entry = isStaticDist ? {
         host_p2p: './src/client/js/host_p2p.ts',
         join_p2p: './src/client/js/join_p2p.ts',
+        stats: './src/client/js/stats.tsx',
     } : {
         host: './src/client/js/host.ts',
         join: './src/client/js/join.ts',
         host_p2p: './src/client/js/host_p2p.ts',
         join_p2p: './src/client/js/join_p2p.ts',
+        stats: './src/client/js/stats.tsx',
     };
 
     const plugins = [];
@@ -382,6 +385,11 @@ function HostJoinPages(mode, outputPath, isStaticDist) {
             new HtmlWebPackPlugin({
                 template: './src/client/static/join_p2p.html',
                 filename: './join_p2p.html',
+                inject: false
+            }),
+            new HtmlWebPackPlugin({
+                template: './src/client/static/stats.html',
+                filename: './stats.html',
                 inject: false
             })
         );
@@ -405,6 +413,11 @@ function HostJoinPages(mode, outputPath, isStaticDist) {
             new HtmlWebPackPlugin({
                 template: './src/client/static/join_p2p.html',
                 filename: './join_p2p.html',
+                inject: false
+            }),
+            new HtmlWebPackPlugin({
+                template: './src/client/static/stats.html',
+                filename: './stats.html',
                 inject: false
             })
         );
@@ -431,7 +444,8 @@ function HostJoinPages(mode, outputPath, isStaticDist) {
         mode: mode,
         externals: {
             react: 'React',
-            'react-dom': 'ReactDOM'
+            'react-dom': 'ReactDOM',
+            'react-dom/client': 'ReactDOMClient'
         },
         resolve: {
             extensions: ['.tsx', '.ts', '.js'],
@@ -455,7 +469,7 @@ function AllRulesConfig(outputPath) {
         name: 'all-rules',
         cache: {
             type: 'filesystem',
-            name: 'all-rules-prod',
+            name: 'all-rules-prod' + (outputPath ? '-static' : ''),
             buildDependencies: {
                 config: [__filename]
             }
@@ -482,7 +496,8 @@ function AllRulesConfig(outputPath) {
         },
         externals: {
             react: 'React',
-            'react-dom': 'ReactDOM'
+            'react-dom': 'ReactDOM',
+            'react-dom/client': 'ReactDOMClient'
         },
         target: 'web',
         module: WebModule(false),
@@ -502,7 +517,7 @@ function MultiplayrLibConfig(mode, outputPath) {
         name: 'multiplayr-lib',
         cache: {
             type: 'filesystem',
-            name: 'multiplayr-lib-' + mode,
+            name: 'multiplayr-lib-' + mode + (outputPath ? '-static' : ''),
             buildDependencies: {
                 config: [__filename]
             }

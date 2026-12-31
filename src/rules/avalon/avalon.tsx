@@ -317,6 +317,40 @@ export const AvalonRule: GameRuleInterface = {
         return true;
     },
 
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started') || mp.getData('state') !== AvalonGameState.GameOver) {
+            return null;
+        }
+        const outcome = mp.getData('gameOutcome');
+        const arthurWon = outcome === AvalonGameOutcome.ArthurWin;
+        const winningTeam = arthurWon ? 'Good' : 'Evil';
+        let resultSummary = 'Game Over';
+        if (outcome === AvalonGameOutcome.MerlinFound) {
+            resultSummary = 'Evil wins (Merlin assassinated)';
+        } else if (outcome === AvalonGameOutcome.ArthurWin) {
+            resultSummary = 'Good wins';
+        } else if (outcome === AvalonGameOutcome.MinionWin) {
+            resultSummary = 'Evil wins';
+        }
+
+        const players: any[] = [];
+        mp.playersForEach((clientId: string) => {
+            const isMinion = IsClientMinion(mp, clientId);
+            players.push({
+                clientId,
+                team: isMinion ? 'Evil' : 'Good',
+                won: arthurWon ? !isMinion : isMinion
+            });
+        });
+
+        return {
+            mode: 'team',
+            players,
+            winningTeam,
+            resultSummary
+        };
+    },
+
     methods: {
         'startGame': AvalonStartGame,
         'newGame': AvalonNewGame,

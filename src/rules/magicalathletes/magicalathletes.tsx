@@ -32,6 +32,7 @@ import {
 } from './MagicalAthletesMethods';
 
 import { MagicalAthletesGameState } from './MagicalAthletesGameState';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 export const MagicalAthletesRule: GameRuleInterface = {
     name: 'magicalathletes',
@@ -127,6 +128,32 @@ export const MagicalAthletesRule: GameRuleInterface = {
         mp.playersForEach((clientId) => mp.setView(clientId, 'mainpage'));
 
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (typeof gameState.get_data !== 'function') {
+            gameState = MagicalAthletesGameState.from_data(gameState.data, gameState.playerIds);
+        }
+        const s = gameState.get_data();
+        if (s.status !== 'GameOver') return null;
+
+        const winners: string[] = s.finalWinners || [];
+        const ids: string[] = s.participants || s.playerIds || [];
+        return buildCompetitiveReport(
+            ids.map((clientId: string) => {
+                const sc = s.scores && s.scores[clientId];
+                const total = sc ? sc.total : 0;
+                return {
+                    clientId,
+                    score: total,
+                    won: winners.length > 0 ? winners.indexOf(clientId) !== -1 : undefined
+                };
+            }),
+            { scoreUnit: 'pts' }
+        );
     },
 
     methods: {

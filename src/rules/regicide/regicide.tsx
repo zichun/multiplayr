@@ -29,7 +29,7 @@ import {
     RegicideBackToLobby
 } from './RegicideMethods';
 
-import { RegicideGameState } from './RegicideGameState';
+import { RegicideGameState, Phase } from './RegicideGameState';
 
 export const RegicideRule: GameRuleInterface = {
     name: 'regicide',
@@ -170,6 +170,32 @@ export const RegicideRule: GameRuleInterface = {
         });
 
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (typeof gameState.get_data !== 'function') {
+            gameState = RegicideGameState.from_data(gameState.data, gameState.playerIds);
+        }
+        const d = gameState.get_data();
+        if (d.status !== Phase.Won && d.status !== Phase.Lost) return null;
+
+        const won = d.status === Phase.Won;
+        const defeated = d.enemiesDefeated || 0;
+        const tierNote = won && d.winTier ? ` (${d.winTier} victory)` : '';
+        return {
+            mode: 'cooperative',
+            outcome: won ? 'win' : 'loss',
+            teamScore: defeated,
+            teamScoreMax: 12,
+            resultSummary: won
+                ? `Victory — 12/12 royals defeated${tierNote}`
+                : `Defeat — ${defeated}/12 royals defeated`,
+            details: !won && d.loseReason ? d.loseReason : undefined,
+            players: d.playerIds.map((clientId: string) => ({ clientId, won }))
+        };
     },
 
     methods: {

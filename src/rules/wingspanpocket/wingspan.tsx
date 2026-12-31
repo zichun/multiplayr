@@ -21,6 +21,7 @@ import {
     WingspanFinalize
 } from './WingspanMethods';
 import { WingspanGameState, Phase } from './WingspanGameState';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 function rehydrateGS(raw: any): WingspanGameState {
     return typeof raw.get_data === 'function' ? raw : WingspanGameState.from_data(raw.data, raw.playerIds);
@@ -145,6 +146,32 @@ export const WingspanRule: GameRuleInterface = {
         mp.setView(mp.hostId, 'mainpage');
         mp.playersForEach((clientId) => mp.setView(clientId, 'mainpage'));
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        const raw = mp.getData('gameState');
+        if (!raw) return null;
+        const gs = rehydrateGS(raw);
+        const phase = gs.get_phase();
+        if (phase !== Phase.Scoring && phase !== Phase.Done) return null;
+
+        const order = gs.get_player_order();
+        const scores = gs.get_scores() || {};
+        const winners = gs.get_winners() || [];
+        return buildCompetitiveReport(
+            order.map((clientId) => {
+                const p = gs.get_player(clientId);
+                const reserve = p ? p.reserve.length : 0;
+                return {
+                    clientId,
+                    score: scores[clientId] || 0,
+                    tiebreakers: [reserve],
+                    won: winners.length > 0 ? winners.indexOf(clientId) !== -1 : undefined
+                };
+            }),
+            { scoreUnit: 'pts' }
+        );
     },
 
     methods: {

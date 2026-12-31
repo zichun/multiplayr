@@ -20,6 +20,7 @@ import {
     collectPlayers, readOptions
 } from './CKMethods';
 import { Phase } from './CKGameState';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 import { CKPublic, CKPrivate, CKPlayerPub } from './CKTypes';
 import { SOUP_PICK } from './CKData';
 
@@ -166,6 +167,33 @@ export const CritterKitchenRule: GameRuleInterface = {
         mp.setView(mp.hostId, 'mainpage');
         mp.playersForEach((clientId) => mp.setView(clientId, 'mainpage'));
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        const raw = mp.getData('gameState');
+        if (!raw) return null;
+        const gs = rehydrate(raw);
+        const d = gs.get_data();
+        if (!d || d.phase !== Phase.GameOver || !d.players) return null;
+
+        const finalByPid: Record<string, any> = {};
+        (d.final || []).forEach((f: any) => { finalByPid[f.pid] = f; });
+        const winners: string[] = d.winners || [];
+        return buildCompetitiveReport(
+            gs.playerIdsList.map((clientId: string) => {
+                const stars = d.players[clientId] ? d.players[clientId].stars : 0;
+                const quality = finalByPid[clientId] ? (finalByPid[clientId].quality || 0) : 0;
+                const prioIdx = d.priority ? d.priority.indexOf(clientId) : 99;
+                return {
+                    clientId,
+                    score: stars,
+                    tiebreakers: [quality, -prioIdx],
+                    won: winners.length > 0 ? winners.indexOf(clientId) !== -1 : undefined,
+                    scoreLabel: `${stars} stars`
+                };
+            })
+        );
     },
 
     methods: {

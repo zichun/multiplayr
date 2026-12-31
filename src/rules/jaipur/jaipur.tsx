@@ -33,6 +33,7 @@ import {
 } from './JaipurMethods';
 
 import { JaipurGameState, GameStatus } from './JaipurGameState';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 export interface JPPlayer {
     name: string;
@@ -165,6 +166,32 @@ export const JaipurRule: GameRuleInterface = {
         });
 
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (typeof gameState.get_data !== 'function') {
+            gameState = JaipurGameState.from_data(gameState.data, gameState.playerIds);
+        }
+        const d = gameState.get_data();
+        if (d.status !== GameStatus.GameOver || !d.winnerId) return null;
+
+        return buildCompetitiveReport(
+            d.playerIds.map((clientId: string) => {
+                const p = d.players[clientId];
+                const seals = p ? p.seals : 0;
+                const rupees = (d.roundResults || []).reduce((sum: number, rr: any) => sum + ((rr && rr.scores && rr.scores[clientId]) || 0), 0);
+                return {
+                    clientId,
+                    rankTier: clientId === d.winnerId ? 0 : 1,
+                    score: seals,
+                    tiebreakers: [rupees],
+                    scoreLabel: `${seals} ${seals === 1 ? 'seal' : 'seals'} (${rupees} rupees)`
+                };
+            })
+        );
     },
 
     methods: {

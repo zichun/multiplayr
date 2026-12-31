@@ -39,6 +39,7 @@ import {
     Family,
     weightOf
 } from './CourtisansGameState';
+import { buildCompetitiveReport } from '../../client/lib/gamestats';
 
 export const CourtisansRule: GameRuleInterface = {
     name: 'courtisans',
@@ -196,6 +197,31 @@ export const CourtisansRule: GameRuleInterface = {
         });
 
         return true;
+    },
+
+    getGameResult: (mp: MPType) => {
+        if (!mp.getData('lobby_started')) return null;
+        let gameState = mp.getData('gameState');
+        if (!gameState) return null;
+        if (typeof gameState.get_data !== 'function') {
+            gameState = CourtisansGameState.from_data(gameState.data, gameState.playerIds);
+        }
+        const s = gameState.get_data();
+        if (s.status !== 'GameOver' || !s.score) return null;
+
+        const winnerIds: string[] = s.winnerIds || s.score.winnerIds || [];
+        return buildCompetitiveReport(
+            s.playerIds.map((clientId: string) => {
+                const ps = s.score.players[clientId];
+                const total = ps ? ps.total : 0;
+                return {
+                    clientId,
+                    score: total,
+                    won: winnerIds.length > 0 ? winnerIds.indexOf(clientId) !== -1 : undefined
+                };
+            }),
+            { scoreUnit: 'pts' }
+        );
     },
 
     methods: {
