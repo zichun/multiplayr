@@ -425,15 +425,27 @@ export class GameObject {
             return go;
         };
         const rootGo = getRootGameObj(this);
-        if (rootGo.clients) {
-            const valid = newClientsOrder.filter(id => rootGo.clients.indexOf(id) !== -1);
-            rootGo.clients.forEach(id => {
+        rootGo.applyClientsOrder(newClientsOrder);
+    }
+
+    private applyClientsOrder(newClientsOrder: string[]) {
+        if (this.clients) {
+            const valid: string[] = [];
+            newClientsOrder.forEach(id => {
+                if (this.clients.indexOf(id) !== -1 && valid.indexOf(id) === -1) {
+                    valid.push(id);
+                }
+            });
+            this.clients.forEach(id => {
                 if (valid.indexOf(id) === -1) {
                     valid.push(id);
                 }
             });
-            rootGo.clients = valid;
+            this.clients = valid;
         }
+        forEach(this.plugins, (plugin) => {
+            this.plugins[plugin].applyClientsOrder(newClientsOrder);
+        });
     }
 
     public disconnectClientDevice(clientId: string, cb?: (res?: any) => void) {

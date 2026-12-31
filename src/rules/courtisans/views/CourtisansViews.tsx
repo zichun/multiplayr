@@ -977,7 +977,8 @@ export class CourtisansMainPage extends React.Component<CourtisansProps, MainSta
         // W1-W6 neighbour missions.
         const order = this.props.playerOrder || [];
         const myIdx = order.indexOf(this.me);
-        const leftNeighborId = myIdx >= 0 && order.length > 0 ? order[(myIdx + 1) % order.length] : undefined;
+        const candidateLeft = myIdx >= 0 && order.length > 1 ? order[(myIdx + 1) % order.length] : undefined;
+        const leftNeighborId = candidateLeft && candidateLeft !== this.me ? candidateLeft : undefined;
 
         const arena = (
             <div className="courtisans-arena">

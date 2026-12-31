@@ -4,6 +4,7 @@
 
 import { describe, it } from 'mocha';
 import { strict as assert } from 'assert';
+import * as ReactDOMServer from 'react-dom/server';
 import {
     CourtisansGameState as GameState,
     GameStateData,
@@ -83,9 +84,10 @@ describe('Courtisans Game Logic', () => {
                 }
             });
 
-            it('rejects player counts outside 2-5', () => {
+            it('rejects player counts outside 2-5 and duplicate player IDs', () => {
                 assert.throws(() => new GameState(['a']).start_game(), /2 to 5/);
                 assert.throws(() => new GameState(['a', 'b', 'c', 'd', 'e', 'f']).start_game(), /2 to 5/);
+                assert.throws(() => new GameState(['a', 'a']).start_game(), /unique/);
             });
         });
 
@@ -413,6 +415,68 @@ describe('Courtisans Game Logic', () => {
             const raw = test.getHostData('gameState');
             const clientHand: Card[] = raw.data.hands[test.getPlayerClientId(0)];
             assert.throws(() => test.invokeClientMethod(0, 'placeCard', clientHand[0].id, 'ownDomain'));
+        });
+
+        it('renders neighbor secret missions with the true left neighbor after reordering non-host players', () => {
+            const test: any = new GameRuleTest('courtisans', 2); // host + 2 clients = 3 players
+            const hostGo = test.hostGameObject;
+            const client0Go = test.clientsGameObjects[0];
+            const client1Go = test.clientsGameObjects[1];
+            const gos: Array<{ name: string; go: any }> = [
+                { name: 'Alice', go: hostGo },
+                { name: 'Bob', go: client0Go },
+                { name: 'Carol', go: client1Go }
+            ];
+
+            const lastProps: Record<string, any> = {};
+            for (const { name, go } of gos) {
+                go.setViewCallback((_display: string, props: any) => {
+                    let p = props;
+                    if (!go.isHost) {
+                        const { MP, ...rest } = props;
+                        p = JSON.parse(JSON.stringify(rest));
+                        go.propagateProps(p);
+                    }
+                    lastProps[name] = p;
+                });
+            }
+
+            // Set distinct names and reorder non-host players: [Alice, Carol, Bob]
+            gos.forEach(({ name, go }) => go.plugins['lobby'].getMPObject().setName(name));
+            hostGo.plugins['lobby'].getMPObject().reorderPlayer(2, 1);
+
+            test.invokeHostMethod('startGame');
+
+            // Assign W1 (neighbor_family_compare for butterfly) to every player
+            const gs: GameState = test.getHostData('gameState');
+            const d = gs.get_data();
+            const w1 = whiteMission('W1');
+            for (const pid of d.playerIds) {
+                d.missions[pid] = [w1];
+            }
+            hostGo.getMPObject().setData('gameState', GameState.from_data(d, d.playerIds));
+            hostGo.tick();
+
+            // Expected left neighbors in order [Alice, Carol, Bob]:
+            // Alice -> Carol, Carol -> Bob, Bob -> Alice (never self!)
+            const expectedNeighbor: Record<string, string> = {
+                Alice: 'Carol',
+                Carol: 'Bob',
+                Bob: 'Alice'
+            };
+
+            for (const { name, go } of gos) {
+                const el = go.runReactView('mainpage', lastProps[name]);
+                const html = ReactDOMServer.renderToStaticMarkup(el);
+                const match = html.match(/<span class="mc-title">.*?<\/span>/);
+                assert.ok(match, `mission title rendered for ${name}`);
+                const text = match![0].replace(/<[^>]+>/g, '');
+                assert.strictEqual(
+                    text,
+                    `${expectedNeighbor[name]} holds more Butterfly cards than you.`,
+                    `${name} should reference ${expectedNeighbor[name]}, not themselves`
+                );
+            }
         });
     });
 });

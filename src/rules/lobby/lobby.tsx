@@ -58,23 +58,16 @@ export const Lobby: GameRuleInterface = {
     },
 
     onDataChange: (mp: MPType) => {
-        const names = mp.getPlayersData('name');
-        const icons = mp.getPlayersData('icon');
-        const accents = mp.getPlayersData('accent');
-        const connected = mp.getPlayersData('__isConnected');
-
         const showHost = mp.parent && mp.parent.hostAsPlayer;
         const uniqueColorAndIcon = mp.getData('uniqueColorAndIcon') !== false;
 
         // Collect all currently active player IDs
         const activeIds: string[] = [];
-        const clientIndexMap: { [id: string]: number } = {};
         if (showHost) {
             activeIds.push(mp.hostId);
         }
-        mp.playersForEach((client, i) => {
+        mp.playersForEach((client) => {
             activeIds.push(client);
-            clientIndexMap[client] = i;
         });
 
         // Reconcile playerOrder: preserve existing custom order, drop removed, append new
@@ -83,8 +76,13 @@ export const Lobby: GameRuleInterface = {
             currentOrder = [];
         }
 
-        // Filter out IDs that are no longer active
-        const newOrder = currentOrder.filter(id => activeIds.indexOf(id) !== -1);
+        // Filter out IDs that are no longer active and deduplicate
+        const newOrder: string[] = [];
+        currentOrder.forEach(id => {
+            if (activeIds.indexOf(id) !== -1 && newOrder.indexOf(id) === -1) {
+                newOrder.push(id);
+            }
+        });
         // Append any new active IDs not in current order
         activeIds.forEach(id => {
             if (newOrder.indexOf(id) === -1) {
@@ -99,7 +97,7 @@ export const Lobby: GameRuleInterface = {
             mp.setData('playerOrder', newOrder);
         }
 
-        // Also sync non-host clients order in root GameObject for legacy games
+        // Also sync non-host clients order in root GameObject (and plugins) for legacy games
         const nonHostClients = newOrder.filter(id => id !== mp.hostId);
         if (mp.reorderClients) {
             mp.reorderClients(nonHostClients);
@@ -121,19 +119,18 @@ export const Lobby: GameRuleInterface = {
                 orderedAccents.push(mp.getData('accent'));
                 playersConnection.push(true);
             } else {
-                const idx = clientIndexMap[pid];
-                orderedNames.push(names[idx]);
-                orderedIcons.push(icons[idx]);
-                orderedAccents.push(accents[idx]);
-                playersConnection.push(connected[idx]);
+                orderedNames.push(mp.getPlayerData(pid, 'name'));
+                orderedIcons.push(mp.getPlayerData(pid, 'icon'));
+                orderedAccents.push(mp.getPlayerData(pid, 'accent'));
+                playersConnection.push(mp.getPlayerData(pid, '__isConnected'));
             }
         });
 
         mp.playersForEach((client, ind) => {
             mp.setViewProps(client, 'clientId', client);
-            mp.setViewProps(client, 'name', names[ind]);
-            mp.setViewProps(client, 'icon', icons[ind]);
-            mp.setViewProps(client, 'accent', accents[ind]);
+            mp.setViewProps(client, 'name', mp.getPlayerData(client, 'name'));
+            mp.setViewProps(client, 'icon', mp.getPlayerData(client, 'icon'));
+            mp.setViewProps(client, 'accent', mp.getPlayerData(client, 'accent'));
 
             mp.setViewProps(client, 'playerNum', ind);
             mp.setViewProps(client, 'playerCount', mp.playersCount());

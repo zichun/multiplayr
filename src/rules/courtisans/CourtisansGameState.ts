@@ -324,6 +324,9 @@ export class CourtisansGameState {
         if (n < 2 || n > 5) {
             throw new Error('Courtisans supports 2 to 5 players');
         }
+        if (new Set(this.playerIds).size !== n) {
+            throw new Error('Courtisans players must be unique');
+        }
 
         // Fresh zones.
         this.data.table = freshTable();

@@ -242,6 +242,57 @@ describe('Lobby Plugin Tests', () => {
         assert.deepStrictEqual(trioGameState.playerIds, [client0Id, client1Id, hostId]);
     });
 
+    it('keeps player names, icons, and accents aligned when non-host players are reordered', () => {
+        const test = new GameRuleTest('trio', 2); // host + 2 clients
+
+        const hostGo = (test as any).hostGameObject;
+        const hostId = hostGo.getClientId();
+        const client0Id = test.getPlayerClientId(0);
+        const client1Id = test.getPlayerClientId(1);
+        const client0Go = (test as any).clientsGameObjects[0];
+        const client1Go = (test as any).clientsGameObjects[1];
+
+        const lobbyPlugin = hostGo.plugins['lobby'];
+        const lobbyMP = lobbyPlugin.getMPObject();
+
+        lobbyMP.setName('Alice');
+        lobbyMP.setAccent('#FF4136');
+        lobbyMP.setIcon(1);
+
+        client0Go.plugins['lobby'].getMPObject().setName('Bob');
+        client0Go.plugins['lobby'].getMPObject().setAccent('#0074D9');
+        client0Go.plugins['lobby'].getMPObject().setIcon(2);
+
+        client1Go.plugins['lobby'].getMPObject().setName('Carol');
+        client1Go.plugins['lobby'].getMPObject().setAccent('#2ECC40');
+        client1Go.plugins['lobby'].getMPObject().setIcon(3);
+
+        // Swap the two non-host players: [host, client1 (Carol), client0 (Bob)]
+        lobbyMP.reorderPlayer(2, 1);
+
+        // Trigger a subsequent lobby tick (e.g. starting the game sets lobby_started)
+        hostGo.getMPObject().startGame();
+
+        const hostProps = lobbyPlugin.reactProps[hostId];
+        assert.deepStrictEqual(hostProps.clientIds, [hostId, client1Id, client0Id]);
+        assert.deepStrictEqual(hostProps.names, ['Alice', 'Carol', 'Bob']);
+        assert.deepStrictEqual(hostProps.accents, ['#FF4136', '#2ECC40', '#0074D9']);
+        assert.deepStrictEqual(hostProps.icons, [1, 3, 2]);
+
+        // Each client's own lobby props must still reflect their own identity
+        assert.strictEqual(lobbyPlugin.reactProps[client0Id].name, 'Bob');
+        assert.strictEqual(lobbyPlugin.reactProps[client0Id].accent, '#0074D9');
+        assert.strictEqual(lobbyPlugin.reactProps[client0Id].icon, 2);
+
+        assert.strictEqual(lobbyPlugin.reactProps[client1Id].name, 'Carol');
+        assert.strictEqual(lobbyPlugin.reactProps[client1Id].accent, '#2ECC40');
+        assert.strictEqual(lobbyPlugin.reactProps[client1Id].icon, 3);
+
+        // Plugin's internal clients list must stay synced with root GameObject
+        assert.deepStrictEqual(lobbyPlugin.clients, [client1Id, client0Id]);
+        assert.deepStrictEqual(hostGo.clients, [client1Id, client0Id]);
+    });
+
     it('renders drag handles and reorder buttons in LobbyHelloView', () => {
         const HelloComponent = Lobby.views['LobbyHelloView'] || LobbyHelloView;
         assert.ok(HelloComponent, 'LobbyHelloView should exist');
