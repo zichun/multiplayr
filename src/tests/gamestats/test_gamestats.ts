@@ -37,7 +37,8 @@ import {
 } from '../../common/interfaces';
 import Lobby from '../../rules/lobby/lobby';
 import { GameRuleTest } from '../GameRuleTest';
-import { CoupGameState } from '../../rules/coup/CoupTypes';
+import { CoupAction, CoupCard, CoupCardState } from '../../rules/coup/CoupTypes';
+import { CoupEngine } from '../../rules/coup/CoupGameState';
 import { AvalonCharacter, AvalonGameOutcome, AvalonGameState } from '../../rules/avalon/AvalonTypes';
 import { HanabiGameState, Phase as HanabiPhase } from '../../rules/hanabi/HanabiGameState';
 import { WhitehallGameState, Phase as WhitehallPhase } from '../../rules/whitehall/WhitehallGameState';
@@ -543,9 +544,9 @@ describe('Game stats propagation (Type B: integration)', () => {
     });
 
     it('extracts and propagates real results from Coup, Avalon, Hanabi, and Whitehall', async () => {
-        // 1. Coup (competitive, hostAsPlayer: false)
+        // 1. Coup (competitive, hostAsPlayer: true)
         {
-            const test = new GameRuleTest('coup', 2);
+            const test = new GameRuleTest('coup', 1); // host + 1 client = 2 players
             const hostGo: GameObject = (test as any).hostGameObject;
             const c0Go: GameObject = (test as any).clientsGameObjects[0];
             const hStore = new GameStatsStore(new MemoryStatsBackend());
@@ -553,14 +554,21 @@ describe('Game stats propagation (Type B: integration)', () => {
             hostGo.setStatsStore(hStore);
             c0Go.setStatsStore(cStore);
 
+            const hostId = hostGo.getClientId();
             const p0 = test.getPlayerClientId(0);
-            const p1 = test.getPlayerClientId(1);
             test.invokeHostMethod('startGame');
             const mp = hostGo.getMPObject();
-            mp.setPlayerData(p0, 'isDead', false);
-            mp.setPlayerData(p1, 'isDead', true);
-            mp.setData('gameState', CoupGameState.GameOver);
-            (hostGo as any).tick();
+            const engine = new CoupEngine([hostId, p0]);
+            engine.start_game(0);
+            const raw = engine.get_data();
+            raw.players[hostId].coins = 7;
+            raw.players[p0].cards = [
+                { card: CoupCard.Duke, state: CoupCardState.Active },
+                { card: CoupCard.Captain, state: CoupCardState.Challenged }
+            ];
+            const seeded = CoupEngine.from_data(raw);
+            mp.setData('engine', seeded);
+            test.invokeHostMethod('takeAction', CoupAction.Coup, p0);
 
             const hRec = (await hStore.list())[0];
             const cRec = (await cStore.list())[0];
@@ -568,10 +576,10 @@ describe('Game stats propagation (Type B: integration)', () => {
             assert.equal(hRec.ruleName, 'coup');
             assert.equal(hRec.gameName, 'Coup');
             assert.equal(hRec.mode, 'competitive');
-            assert.equal(hRec.selfClientId, null);
+            assert.equal(hRec.selfClientId, hostId);
             assert.equal(cRec.selfClientId, p0);
-            assert.equal(hRec.players.find((p) => p.clientId === p0).position, 1);
-            assert.equal(hRec.players.find((p) => p.clientId === p1).position, 2);
+            assert.equal(hRec.players.find((p) => p.clientId === hostId).position, 1);
+            assert.equal(hRec.players.find((p) => p.clientId === p0).position, 2);
         }
 
         // 2. Avalon (team, hostAsPlayer: false)

@@ -1,196 +1,1459 @@
-.coup-seperator {
-    border: 0;
-    height: 1px;
-    background: #333;
-    background-image: linear-gradient(to right, #ccc, #333, #ccc);
-    font-size: 0px;
-    margin: 8px auto 8px;
-    width: 75%;
+/**
+ * coup.scss — Flat minimalist skin with clean vibrant pastel character cards (DESIGN_GUIDE §4.1).
+ *
+ * Crisp white panels with hairline borders, luminous flat pastel role cards
+ * paired with deep matching-hue inks and primitive vector character art, royal
+ * violet house accents, warm gold treasury coins, and container-aware responsive
+ * layout for phones, debug split-panes, and desktops. Scoped strictly under `.cp-*`.
+ */
+
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap');
+
+$ink: #1e2433;
+$muted: #647087;
+$line: #dfe5f0;
+$panel: #ffffff;
+$ground: #f5f7fc;
+$soft: #ebeef7;
+
+$house: #5b3cc4;
+$house-dark: #472ca3;
+$gold-fill: #fef0c7;
+$gold-bdr: #fcd34d;
+$gold-ink: #7c4a03;
+$danger-fill: #ffe0e7;
+$danger-deep: #e11d48;
+$danger-ink: #9f1239;
+$mint-fill: #d3f9e8;
+$mint-deep: #059669;
+$mint-ink: #065f46;
+$sky-fill: #daf1ff;
+$sky-ink: #075985;
+
+$r: 16px;
+$spring: cubic-bezier(.2, .9, .3, 1.3);
+
+// ---------------------------------------------------------------------------
+// Keyframes (never start content at opacity: 0)
+// ---------------------------------------------------------------------------
+
+@keyframes cp-pop {
+  0% { transform: scale(.86); }
+  70% { transform: scale(1.05); }
+  100% { transform: none; }
 }
 
-.coup-client-playaction {
-    header {
-        font-size: 1.2em;
-    }
+@keyframes cp-rise {
+  0% { transform: translateY(6px); }
+  100% { transform: none; }
 }
 
-.coup-actionslist {
-    list-style-type: none;
-    margin: 0;
-    padding: 0;
-
-    li {
-        padding: 0;
-        margin: 4px 0 4px 0;
-    }
+@keyframes cp-bump {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.24); }
+  100% { transform: scale(1); }
 }
 
-.coup-action-choicelist {
-
-    .coup-action-choicelist-item {
-        padding: 0px 8px 0px 0px;
-    }
-
-    .coup-action-choicelist-item.selected {
-        border-left: 2px solid #555;
-        padding-left: 12px;
-    }
-
-    .coup-action-choicelist-lie {
-        color: red;
-    }
-
-    .coup-action-choicelist-lie.selected {
-        border-left: 2px solid red;
-        padding-left: 12px;
-    }
-
+@keyframes cp-blink {
+  0%, 80%, 100% { opacity: .25; }
+  40% { opacity: 1; transform: translateY(-2px); }
 }
 
-.coup-actionslist.coup-lastaction {
-    padding: 8px;
-    margin: 0 0 16px 0;
-    border-bottom: 1px solid #a5a5a5;
+// ---------------------------------------------------------------------------
+// Base
+// ---------------------------------------------------------------------------
+
+.cp-page {
+  font-family: 'Outfit', 'Inter', sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  color: $ink;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 8px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  -webkit-tap-highlight-color: transparent;
+  container-type: inline-size;
+
+  *, *::before, *::after { box-sizing: border-box; }
+  h2, h3, p { margin: 0; }
+  h2 { font-size: 22px; font-weight: 800; line-height: 1.15; }
+  h3 {
+    font-size: 15px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    small { color: $muted; font-weight: 600; }
+  }
+  b { font-weight: 700; }
 }
 
-.coup-actions-page {
-    header {
-        font-size: 1.2em;
-        margin: 0 0 8px 0;
-    }
-
-    .coup-actionslist {
-        margin-left: 4px;
-    }
-}
-.coup-actionslist {
-    .coup-actionslist-item.subitem {
-        margin-left: 24px;
-    }
-}
-.coup-player-cards {
-    display: inline-block;
-    margin: 8px;
-    position: relative;
-
-    .coup-player-coin {
-        position: absolute;
-        top: 0px;
-        right: 0px;
-        height: 30px;
-        line-height: 30px;
-        padding: 0 12px 0 12px;
-        color: white;
-        font-size: 1.2em;
-        border-radius: 24px 24px;
-    }
+.cp-panel {
+  background: $panel;
+  border: 1px solid $line;
+  border-radius: $r;
+  padding: 12px;
 }
 
-.coup-player-cards-tag {
-    border-radius: 8px 8px 0 0 !important;
+.cp-muted {
+  color: $muted;
+  font-size: 13.5px;
 }
 
-.coup-player-cards-container {
-    border: 1px solid white;
-    border-radius: 0 4px 0 4px;
-    display: inline-block;
+// ---------------------------------------------------------------------------
+// Top bar
+// ---------------------------------------------------------------------------
+
+.cp-topbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: 'Outfit', 'Inter', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+
+  > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
 }
 
-.coup-card {
-    height: 180px;
-    width: 158px;
-    position: relative;
-    display: inline-block;
-    margin: 2px;
+// ---------------------------------------------------------------------------
+// Buttons
+// ---------------------------------------------------------------------------
 
-    background-color: white;
-    background-position: center center;
-    background-repeat: no-repeat;
+.cp-btn {
+  font: 700 15px 'Outfit', 'Inter', sans-serif;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: $soft;
+  color: $ink;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform .14s ease, background .18s ease, opacity .18s ease;
 
-    header {
-        position: absolute;
-        bottom: 8px;
-        left: 0px;
-        right: 0px;
-        padding: 4px 0 4px 0;
-        text-align: center;
-        font-size: 1.1em;
-        font-weight: bold;
-    }
+  &:hover:not(:disabled) { transform: translateY(-1px); background: #dfe5f4; }
+  &:active:not(:disabled) { transform: translateY(1px) scale(.98); }
+  &:focus-visible { outline: 3px solid rgba($house, .65); outline-offset: 2px; }
+  &:disabled { opacity: .42; cursor: default; }
 
-    footer {
-        position: absolute;
-        transform: rotate(35deg);
-        z-index: 10;
-        padding: 3px;
-        font-variant: small-caps;
-        background-color: #FF4136;
-    }
+  &.primary {
+    background: $house;
+    color: #ffffff;
+    &:hover:not(:disabled) { background: $house-dark; }
+  }
 
-    footer.Challenged {
-        right: -5px;
-        top: 20px;
-    }
+  &.danger {
+    background: $danger-deep;
+    color: #ffffff;
+    &:hover:not(:disabled) { background: #be123c; }
+  }
 
-    footer.Couped {
-        top: 10px;
-        right: -5px;
-    }
+  &.mint {
+    background: $mint-deep;
+    color: #ffffff;
+    &:hover:not(:disabled) { background: #047857; }
+  }
 
-    footer.Assassinated {
-        top: 20px;
-        right: -10px;
-    }
+  &.tint {
+    background: #efe5ff;
+    color: #4c1d95;
+    &:hover:not(:disabled) { background: #e3d2ff; }
+  }
+
+  &.ghost {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px $line;
+    &:hover:not(:disabled) { background: $ground; }
+  }
+
+  &.block { width: 100%; min-height: 46px; }
+  &.grow { flex: 1 1 120px; min-width: 0; padding: 8px 12px; }
+  &.small { min-height: 38px; padding: 5px 14px; font-size: 13.5px; }
 }
 
-.coup-card-choicelist {
-    .coup-card-choicelist-item {
-        display: inline-block;
-        padding: 4px;
-        border: 1px solid transparent;
-    }
-
-    .coup-card-choicelist-item.selected {
-        border: 1px solid black;
-    }
-
-    .seperator {
-        display: block;
-        border-bottom: 1px solid #a5a5a5;
-    }
+.cp-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
 }
 
-.coup-card.Assassin {
-    background-image: url(images/assassin.png);
-}
-.coup-card.Captain {
-    background-image: url(images/captain.png);
-}
-.coup-card.Ambassador {
-    background-image: url(images/ambassador.png);
-}
-.coup-card.Contessa {
-    background-image: url(images/contessa.png);
-}
-.coup-card.Duke {
-    background-image: url(images/duke.png);
-}
-.coup-card.Unknown {
-    background-image: url(images/unknown.png);
+.cp-dots {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 2px;
+
+  i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: $muted;
+    animation: cp-blink 1.2s ease-in-out infinite;
+    &:nth-child(2) { animation-delay: .15s; }
+    &:nth-child(3) { animation-delay: .3s; }
+  }
 }
 
-.coupRule {
-    h1 {
-        font-size: 1.8em;
-        font-weight: bold;
-        margin: 12px 0 12px 0;
-    }
-    h2 {
-        font-size: 1.5em;
-        font-weight: bold;
-        margin: 8px 0 8px 0;
-    }
-    p {
-        margin: 6px 0 6px 0;
-    }
+// ---------------------------------------------------------------------------
+// Coin Badge & Role Chips
+// ---------------------------------------------------------------------------
+
+.cp-coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: $gold-fill;
+  color: $gold-ink;
+  font-weight: 800;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  flex: 0 0 auto;
+
+  b { animation: cp-bump .28s ease-out; }
+  &.sm { padding: 2px 7px; font-size: 12.5px; }
+  &.is-warn { background: $danger-fill; color: $danger-ink; }
+}
+
+.cp-role-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px 1px 4px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  vertical-align: middle;
+}
+
+.cp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+
+  &.gold { background: $gold-fill; color: $gold-ink; }
+  &.danger { background: $danger-fill; color: $danger-ink; }
+  &.mint { background: $mint-fill; color: $mint-ink; }
+  &.sky { background: $sky-fill; color: $sky-ink; }
+  &.warn { background: $gold-fill; color: $gold-ink; }
+}
+
+// ---------------------------------------------------------------------------
+// Character Cards (flat minimalist pastel geometry)
+// ---------------------------------------------------------------------------
+
+.cp-card {
+  position: relative;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  font-family: 'Outfit', 'Inter', sans-serif;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 12px;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  container-type: inline-size;
+  transition: transform .16s ease, box-shadow .16s ease, opacity .18s ease;
+
+  &.is-back {
+    background: #e8eef8;
+    border: 1.5px solid #cfd9ec;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  &.is-face {
+    background: var(--fill);
+    color: var(--ink);
+    border: 1.5px solid var(--bdr);
+  }
+
+  &.is-btn {
+    cursor: pointer;
+    &:hover:not(:disabled) { transform: translateY(-2px); }
+    &:active:not(:disabled) { transform: scale(.97); }
+    &:focus-visible { outline: 3px solid rgba($house, .7); outline-offset: 2px; }
+  }
+
+  &.is-sel {
+    box-shadow: 0 0 0 2.5px #ffffff, 0 0 0 5.5px $house;
+    transform: translateY(-3px);
+    z-index: 2;
+  }
+
+  &.is-lost {
+    opacity: .6;
+    filter: saturate(.55);
+  }
+
+  &.is-fresh {
+    animation: cp-pop .32s $spring;
+  }
+
+  // Sizes
+  &.sz-mini {
+    flex: 0 0 auto;
+    width: 64px;
+    height: 78px;
+    border-radius: 9px;
+    padding: 6px 3px 5px;
+    gap: 3px;
+
+    .cp-card-art { width: 36px; height: 36px; }
+  }
+
+  &.sz-normal {
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    padding: 7px 6px 6px;
+    border-radius: 12px;
+  }
+
+  &.sz-large {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 168px;
+    aspect-ratio: 3 / 3.85;
+    padding: 9px 8px 8px;
+    border-radius: 14px;
+  }
+}
+
+.cp-card-top {
+  width: 100%;
+  text-align: center;
+  line-height: 1.1;
+}
+
+.cp-card-name {
+  font-size: clamp(12px, 13cqw, 16px);
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.cp-card-mini-name {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  line-height: 1.1;
+}
+
+.cp-card-art {
+  width: 62%;
+  aspect-ratio: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+
+.cp-card-glyph {
+  width: 100%;
+  height: 100%;
+}
+
+.cp-card-foot {
+  width: 100%;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.cp-card-ability {
+  display: block;
+  font-size: clamp(10.5px, 9.2cqw, 12px);
+  font-weight: 600;
+  opacity: .86;
+}
+
+.cp-card-lost-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: $danger-deep;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.cp-card-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+
+  &.good { background: $mint-deep; color: #ffffff; }
+  &.danger { background: $danger-deep; color: #ffffff; }
+  &.neutral { background: $house; color: #ffffff; }
+}
+
+.cp-card-hidden-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #dce5f5;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.cp-allegiance {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+
+  &.compact {
+    padding: 1px 6px;
+    font-size: 10.5px;
+    gap: 3px;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Lobby
+// ---------------------------------------------------------------------------
+
+.cp-lobby {
+  max-width: 640px;
+}
+
+.cp-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 16px;
+  background: $panel;
+  border: 1px solid $line;
+  border-radius: $r;
+}
+
+.cp-hero-fan {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 0 10px;
+}
+
+.cp-hero-card {
+  display: inline-flex;
+  margin: 0 -6px;
+  transform: translateY(var(--y)) rotate(var(--r));
+}
+
+.cp-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cp-lobby-card,
+.cp-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cp-lobby-note {
+  font-size: 13.5px;
+  color: $muted;
+  background: $ground;
+  border-radius: 10px;
+  padding: 8px 12px;
+  text-align: center;
+
+  &.ready {
+    background: $mint-fill;
+    color: $mint-ink;
+    font-weight: 600;
+  }
+}
+
+.cp-variant-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cp-variant-card {
+  position: relative;
+  flex: 1 1 200px;
+  min-height: 68px;
+  padding: 10px 30px 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid $line;
+  background: $ground;
+  color: $ink;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  transition: border-color .16s ease, background .16s ease;
+
+  &:disabled { cursor: default; opacity: .9; }
+
+  &.on {
+    background: #f3eeff;
+    border-color: $house;
+    box-shadow: 0 0 0 2px rgba($house, .16);
+  }
+
+  b { font-size: 14.5px; }
+  small { font-size: 12.5px; color: $muted; }
+}
+
+.cp-variant-tick {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: $house;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cp-opt-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cp-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cp-switch-row {
+  width: 100%;
+  min-height: 54px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1.5px solid $line;
+  background: $ground;
+  color: $ink;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: border-color .16s ease, background .16s ease;
+
+  &:disabled { cursor: default; opacity: .9; }
+
+  &.on {
+    background: #f3eeff;
+    border-color: $house;
+  }
+}
+
+.cp-switch-copy {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  b { font-size: 14px; }
+  small { font-size: 12px; color: $muted; }
+}
+
+.cp-switch-pill {
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  padding: 3px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  transition: background .18s ease;
+
+  i {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #ffffff;
+    transition: transform .18s ease;
+  }
+
+  &.on {
+    background: $house;
+    i { transform: translateX(18px); }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Table Layout (Container-aware: stacked on mobile/narrow, 2-col on desktop)
+// ---------------------------------------------------------------------------
+
+.cp-table-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cp-court-col,
+.cp-my-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+@container (min-width: 780px) {
+  .cp-table-grid {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .cp-court-col {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .cp-my-col {
+    flex: 0 0 380px;
+  }
+}
+
+.cp-court-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cp-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: $panel;
+  border: 1px solid $line;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: $muted;
+  font-variant-numeric: tabular-nums;
+
+  &.treasury.has-pot {
+    background: $gold-fill;
+    border-color: $gold-bdr;
+    color: $gold-ink;
+  }
+
+  &.unlocked {
+    background: $danger-fill;
+    border-color: #fda4af;
+    color: $danger-ink;
+  }
+}
+
+// Opponent Seats
+.cp-seats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cp-seat {
+  flex: 1 1 160px;
+  min-width: 0;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+  font-family: inherit;
+  color: $ink;
+  transition: border-color .16s ease, box-shadow .16s ease, transform .14s ease, opacity .18s ease;
+
+  &.is-turn {
+    border-color: var(--acc);
+    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--acc);
+  }
+
+  &.is-dead {
+    opacity: .56;
+    background: $ground;
+  }
+
+  &.is-targetable {
+    cursor: pointer;
+    border-color: rgba($house, .45);
+    &:hover { transform: translateY(-1px); border-color: $house; }
+  }
+
+  &.is-targeted {
+    border-color: $house;
+    background: #f5f1ff;
+    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4.5px $house;
+  }
+}
+
+.cp-seat-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.cp-seat-meta {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cp-seat-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.cp-seat-name {
+  font-weight: 700;
+  font-size: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-seat-tag {
+  align-self: flex-start;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+
+  &.house { background: #efe5ff; color: #4c1d95; }
+  &.ok { background: $mint-fill; color: $mint-ink; }
+  &.sky { background: $sky-fill; color: $sky-ink; }
+  &.warn { background: $gold-fill; color: $gold-ink; }
+  &.danger { background: $danger-fill; color: $danger-ink; }
+  &.dead { background: $soft; color: $muted; }
+}
+
+.cp-seat-cards {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-start;
+}
+
+// ---------------------------------------------------------------------------
+// Pending Stage & Ticker
+// ---------------------------------------------------------------------------
+
+.cp-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-color: #c8bbf7;
+  background: #f8f5ff;
+  animation: cp-rise .22s ease-out;
+
+  &.is-block { border-color: #93c5fd; background: #eff8ff; }
+  &.is-challenge { border-color: $gold-bdr; background: #fffbeb; }
+  &.is-danger { border-color: #fda4af; background: #fff1f5; }
+}
+
+.cp-stage-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.cp-stage-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid $line;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.cp-stage-copy {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cp-stage-line,
+.cp-stage-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 13.5px;
+}
+
+.cp-stage-line { font-weight: 600; }
+
+.cp-reactors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(30, 36, 51, .08);
+}
+
+.cp-reactors-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: $muted;
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-reactors-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.cp-reactor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 2px 3px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid $line;
+  font-size: 12px;
+  font-weight: 600;
+  color: $muted;
+
+  &.is-ok {
+    background: $mint-fill;
+    border-color: #86efac;
+    color: $mint-ink;
+  }
+}
+
+.cp-ticker {
+  background: $panel;
+  border: 1px solid $line;
+  border-radius: 12px;
+  padding: 8px 11px;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+}
+
+.cp-ticker-inner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  width: 100%;
+  min-width: 0;
+
+  &.muted { color: $muted; }
+  &.is-fresh { animation: cp-rise .24s ease-out; }
+}
+
+.cp-evline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  line-height: 1.35;
+}
+
+// ---------------------------------------------------------------------------
+// Player's Own Hand & Stable Action Area
+// ---------------------------------------------------------------------------
+
+.cp-mine {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color .2s ease, box-shadow .2s ease;
+
+  &.is-acting {
+    border-color: var(--acc);
+    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--acc);
+  }
+
+  &.is-dead {
+    background: $ground;
+  }
+}
+
+.cp-mine-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cp-mine-id,
+.cp-mine-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cp-hide-btn {
+  appearance: none;
+  border: 1px solid $line;
+  background: $soft;
+  color: $ink;
+  min-height: 36px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font: 700 12.5px 'Outfit', 'Inter', sans-serif;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background .16s ease, border-color .16s ease, color .16s ease;
+
+  &:hover { background: #dfe5f4; }
+
+  &.is-hidden {
+    background: $house;
+    border-color: $house;
+    color: #ffffff;
+  }
+}
+
+.cp-allegiance-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cp-allegiance-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.cp-alg-btn {
+  appearance: none;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  min-height: 84px;
+  padding: 12px;
+  font-family: 'Outfit', 'Inter', sans-serif;
+  font-size: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform .14s ease, box-shadow .16s ease;
+
+  &:hover { transform: translateY(-2px); }
+  &:active { transform: scale(.98); }
+}
+
+.cp-my-cards {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  padding: 2px 0;
+}
+
+.cp-action-area {
+  border-top: 1px solid #eef1f7;
+  padding-top: 10px;
+}
+
+.cp-action-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  color: $muted;
+  font-size: 13.5px;
+  text-align: center;
+}
+
+.cp-hint-line {
+  font-size: 13.5px;
+  color: $ink;
+  text-align: center;
+  margin-bottom: 8px !important;
+}
+
+.cp-mandatory-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: $danger-fill;
+  color: $danger-ink;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.cp-act-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cp-act-grid {
+  display: grid;
+  gap: 6px;
+
+  &.basic { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  &.reform { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  &.chars { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.cp-act-btn {
+  position: relative;
+  appearance: none;
+  border: 1.5px solid $line;
+  background: $ground;
+  color: $ink;
+  border-radius: 12px;
+  min-height: 48px;
+  padding: 6px 8px;
+  font-family: 'Outfit', 'Inter', sans-serif;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color .15s ease, background .15s ease, transform .12s ease, opacity .15s ease;
+
+  &:hover:not(:disabled) { border-color: #b7c3db; background: #edf1fa; }
+  &:active:not(:disabled) { transform: scale(.98); }
+  &:disabled { opacity: .38; cursor: default; }
+
+  &.is-coup:not(:disabled) {
+    background: #fff1f5;
+    border-color: #fecdd3;
+  }
+
+  &.is-reform:not(:disabled) {
+    background: #eef7ff;
+    border-color: #bae6fd;
+  }
+
+  &.is-embezzle:not(:disabled) {
+    background: #fffbeb;
+    border-color: $gold-bdr;
+  }
+
+  &.char:not(:disabled) {
+    background: var(--fill);
+    border-color: transparent;
+    color: var(--ink);
+  }
+
+  &.on {
+    border-color: $house;
+    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4.5px $house;
+    z-index: 1;
+  }
+}
+
+.cp-act-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+
+  b {
+    font-size: 13px;
+    font-weight: 800;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  small {
+    font-size: 11px;
+    opacity: .78;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.cp-held-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--deep);
+}
+
+.cp-target-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 12px;
+  background: $ground;
+}
+
+.cp-target-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: $muted;
+}
+
+.cp-target-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cp-target-chip {
+  appearance: none;
+  border: 1.5px solid $line;
+  background: $panel;
+  color: $ink;
+  border-radius: 999px;
+  min-height: 40px;
+  padding: 4px 10px 4px 6px;
+  font: 700 13px 'Outfit', 'Inter', sans-serif;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+
+  &.on {
+    border-color: $house;
+    background: #f3eeff;
+    box-shadow: 0 0 0 2px rgba($house, .2);
+  }
+}
+
+.cp-react-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cp-reaction-wait {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.cp-reveal-bar,
+.cp-exchange-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cp-exchange-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+  gap: 8px;
+}
+
+.cp-examine-decide {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cp-examine-preview {
+  display: flex;
+  justify-content: center;
+}
+
+.cp-rule-allegiances {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+// ---------------------------------------------------------------------------
+// Game Over & Post-Game Stats
+// ---------------------------------------------------------------------------
+
+.cp-over {
+  max-width: 720px;
+}
+
+.cp-victory {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 20px 16px;
+  border-top: 5px solid var(--acc);
+}
+
+.cp-victory-cup {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: $gold-fill;
+  border: 2px solid $gold-bdr;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: cp-pop .4s $spring;
+}
+
+.cp-victory-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  color: $muted;
+}
+
+.cp-over-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cp-awards,
+.cp-rankings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cp-summary-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: $ground;
+  border: 1px solid $line;
+  font-size: 12.5px;
+  font-weight: 600;
+
+  &.purple { background: #efe5ff; border-color: #d4bfff; color: #4c1d95; }
+  &.gold { background: $gold-fill; border-color: $gold-bdr; color: $gold-ink; }
+}
+
+.cp-rank-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cp-rank-row {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: $ground;
+  border: 1px solid $line;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  &.is-winner {
+    background: #f5f1ff;
+    border-color: #c8bbf7;
+  }
+}
+
+.cp-rank-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cp-rank-num {
+  font-size: 13px;
+  font-weight: 800;
+  color: $muted;
+  min-width: 26px;
+  font-variant-numeric: tabular-nums;
+
+  &.first { color: $house; font-size: 15px; }
+}
+
+.cp-rank-cards {
+  display: flex;
+  gap: 6px;
+}
+
+.cp-rank-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+  color: $muted;
+  font-variant-numeric: tabular-nums;
+
+  b { color: $ink; }
+}
+
+// ---------------------------------------------------------------------------
+// Log, Rules & Settings
+// ---------------------------------------------------------------------------
+
+.cp-log {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 10px;
+    background: $ground;
+    font-size: 13px;
+
+    &.coup, &.eliminated { background: #fff1f5; }
+    &.challenge, &.challenge_win, &.challenge_fail { background: #fffbeb; }
+    &.block, &.block_succeeded { background: #eff8ff; }
+  }
+}
+
+.cp-log-turn {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: $muted;
+  min-width: 28px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-log-body {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.cp-rules,
+.cp-settings {
+  max-width: 660px;
+
+  .cp-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+}
+
+.cp-rule-item,
+.cp-rule-char {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  > div {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  b { display: block; margin-bottom: 2px; }
+}
+
+.cp-rule-chars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cp-rule-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+
+  &.gold { background: $gold-fill; }
+  &.danger { background: $danger-fill; }
+  &.warn { background: $gold-fill; }
+  &.sky { background: $sky-fill; }
+}
+
+// ---------------------------------------------------------------------------
+// Reduced Motion (DESIGN_GUIDE §6.1)
+// ---------------------------------------------------------------------------
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-page *, .cp-page *::before, .cp-page *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

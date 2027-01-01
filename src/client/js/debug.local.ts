@@ -19,7 +19,7 @@ _mplib.MultiplayR.SetGamerulesPath('/gamerules/');
 
 const DEFAULT_CLIENTS: Record<string, number> = {
     avalon: 10,
-    coup: 6,
+    coup: 3,
     theoddone: 8,
     decrypto: 8,
     minesweeperflags: 1,

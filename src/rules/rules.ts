@@ -31,16 +31,15 @@ export const MPRULES = {
         maxPlayers: 8
     },
     'coup': {
-        description: 'Coup - Resistance',
-        mechanics: ['Bluffing', 'Deduction', 'Take That', 'Legacy'],
+        description: 'Coup & Reformation',
+        mechanics: ['Bluffing', 'Deduction', 'Take That'],
         complexity: 'low',
         glyph: GAME_ICONS.coup,
         enabled: true,
         rules: ['lobby', 'gameshell', 'coup'],
         rule: () => import('./coup/coup').then(m => m.CoupRule),
-        icon: '⚔️',
         minPlayers: 2,
-        maxPlayers: 6
+        maxPlayers: 10
     },
     'avalon': {
         description: 'The Resistance - Avalon',
@@ -168,9 +167,8 @@ export const MPRULES = {
             HistoryBufferSize: 10,
             HistoryInSessionStorage: true
         })),
-        icon: '⚔️',
         minPlayers: 2,
-        maxPlayers: 6
+        maxPlayers: 10
     },
     'avalon-debug': {
         description: 'Avalon (Debug)',

@@ -293,12 +293,11 @@ export const MPRULES = {
         maxPlayers: 8
     },
     'coup': {
-        description: 'Coup - Resistance',
+        description: 'Coup & Reformation',
         rules: ['lobby', 'gameshell', 'coup'],
         rule: CoupRule,
-        icon: '⚔️',
         minPlayers: 2,
-        maxPlayers: 6
+        maxPlayers: 10
     },
     'avalon': {
         description: 'The Resistance - Avalon',
@@ -374,13 +373,12 @@ export const MPRULES = {
         maxPlayers: 8
     },
     'coup-debug': {
-        description: 'Coup - Resistance (Debug)',
+        description: 'Coup & Reformation (Debug)',
         debug: true,
         rules: ['lobby', 'gameshell', 'coup', 'debugger'],
         rule: CoupDebugger,
-        icon: '⚔️',
         minPlayers: 2,
-        maxPlayers: 6
+        maxPlayers: 10
     },
     'avalon-debug': {
         description: 'Avalon (Debug)',
