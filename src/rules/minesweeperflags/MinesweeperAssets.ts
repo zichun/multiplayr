@@ -12,42 +12,42 @@ import { IconLayer, IconObject } from '../../client/lib/card-renderer/types';
 import { box, dot, makeIcon, path } from '../../client/lib/card-renderer/authoring';
 
 export const MF_PALETTE = {
-    ink: '#2d3340',
-    muted: '#6c7585',
-    line: '#e5dfd5',
+    ink: '#1e293b',
+    muted: '#64748b',
+    line: '#dce4f2',
     panel: '#ffffff',
-    ground: '#f6f3ed',
-    soft: '#eeeae2',
-    house: '#4b6b8a',
-    houseDark: '#3b5670',
-    mineFill: '#f9d5d1',
-    mineInk: '#8b2622',
-    mineDeep: '#c84b44',
-    amber: '#e6a23c',
-    mint: '#3d9970'
+    ground: '#f4f6fb',
+    soft: '#eaf0fb',
+    house: '#3b82f6',
+    houseDark: '#2563eb',
+    mineFill: '#ffc9d4',
+    mineInk: '#c81d45',
+    mineDeep: '#e11d48',
+    amber: '#f59e0b',
+    mint: '#10b981'
 };
 
 export interface PlayerPastelTone {
     accent: string;
-    /** Soft pastel tile background for flagged mines. */
+    /** Clean vibrant flat pastel tile background for flagged mines. */
     fill: string;
-    /** Very light tint for badges / soft surfaces. */
+    /** Light clean tint for badges / active seat surfaces. */
     subtle: string;
-    /** Medium border tone. */
+    /** Crisp pastel border tone. */
     border: string;
-    /** Deep saturated ink of the same hue for glyphs and text on `fill`. */
+    /** Saturated deep ink of the same hue for glyphs and text on `fill`. */
     ink: string;
 }
 
 function parseHex(hex: string): [number, number, number] {
-    const clean = (hex || '#4b6b8a').replace('#', '').trim();
+    const clean = (hex || '#3b82f6').replace('#', '').trim();
     const full = clean.length === 3
         ? clean.split('').map(c => c + c).join('')
-        : (clean.length === 6 ? clean : '4b6b8a');
+        : (clean.length === 6 ? clean : '3b82f6');
     const r = parseInt(full.slice(0, 2), 16);
     const g = parseInt(full.slice(2, 4), 16);
     const b = parseInt(full.slice(4, 6), 16);
-    return [isNaN(r) ? 75 : r, isNaN(g) ? 107 : g, isNaN(b) ? 138 : b];
+    return [isNaN(r) ? 59 : r, isNaN(g) ? 130 : g, isNaN(b) ? 246 : b];
 }
 
 function toHex(r: number, g: number, b: number): string {
@@ -55,31 +55,59 @@ function toHex(r: number, g: number, b: number): string {
     return `#${clamp(r)}${clamp(g)}${clamp(b)}`;
 }
 
-function mixRgb(a: [number, number, number], b: [number, number, number], t: number): string {
-    return toHex(
-        a[0] + (b[0] - a[0]) * t,
-        a[1] + (b[1] - a[1]) * t,
-        a[2] + (b[2] - a[2]) * t
-    );
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+    const rn = r / 255, gn = g / 255, bn = b / 255;
+    const max = Math.max(rn, gn, bn);
+    const min = Math.min(rn, gn, bn);
+    const l = (max + min) / 2;
+    if (max === min) return [0, 0, l];
+    const d = max - min;
+    const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    let h = 0;
+    if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
+    else if (max === gn) h = (bn - rn) / d + 2;
+    else h = (rn - gn) / d + 4;
+    return [h / 6, s, l];
+}
+
+function hslToHex(h: number, s: number, l: number): string {
+    if (s === 0) {
+        const v = Math.round(l * 255);
+        return toHex(v, v, v);
+    }
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    const hue2rgb = (t: number) => {
+        let u = t;
+        if (u < 0) u += 1;
+        if (u > 1) u -= 1;
+        if (u < 1 / 6) return p + (q - p) * 6 * u;
+        if (u < 1 / 2) return q;
+        if (u < 2 / 3) return p + (q - p) * (2 / 3 - u) * 6;
+        return p;
+    };
+    return toHex(hue2rgb(h + 1 / 3) * 255, hue2rgb(h) * 255, hue2rgb(h - 1 / 3) * 255);
 }
 
 /**
- * Derive a harmonious flat pastel family from any lobby accent hex.
- * Ensures high contrast for flags and text even when a player picks a bright accent like yellow/cyan.
+ * Derive a clean, vibrant flat pastel family from any lobby accent hex via HSL
+ * so bright colours stay crisp and luminous without grey/muddy desaturation.
  */
 export function pastelTone(hex: string): PlayerPastelTone {
-    const rgb = parseHex(hex);
-    const white: [number, number, number] = [255, 255, 255];
-    const dark: [number, number, number] = [30, 34, 46];
-    const luma = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
-    // Darken bright accents more aggressively so the flag glyph stays crisp on its pastel fill
-    const inkMix = luma > 165 ? 0.58 : (luma > 125 ? 0.36 : 0.16);
+    const [r, g, b] = parseHex(hex);
+    const [h, s] = rgbToHsl(r, g, b);
+    const isNeutral = s < 0.12;
+    const fillSat = isNeutral ? s : Math.min(0.95, Math.max(s, 0.72));
+    const inkSat = isNeutral ? s : Math.min(0.96, Math.max(s, 0.78));
+    // Yellows/limes need slightly deeper ink lightness for crisp contrast on pastel fill
+    const isBrightHue = h > 0.11 && h < 0.45;
+    const inkLight = isNeutral ? 0.28 : (isBrightHue ? 0.31 : 0.38);
     return {
-        accent: toHex(rgb[0], rgb[1], rgb[2]),
-        fill: mixRgb(rgb, white, 0.78),
-        subtle: mixRgb(rgb, white, 0.9),
-        border: mixRgb(rgb, white, 0.38),
-        ink: mixRgb(rgb, dark, inkMix)
+        accent: toHex(r, g, b),
+        fill: hslToHex(h, fillSat, 0.86),
+        subtle: hslToHex(h, fillSat, 0.94),
+        border: hslToHex(h, fillSat, 0.72),
+        ink: hslToHex(h, inkSat, inkLight)
     };
 }
 

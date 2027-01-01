@@ -20,7 +20,7 @@ export const MPRULES = {
     },
     'theoddone': {
         description: 'Guess the odd one',
-        mechanics: ['Social Deduction', 'Legacy'],
+        mechanics: ['Deduction', 'Legacy'],
         complexity: 'low',
         glyph: GAME_ICONS.theoddone,
         enabled: false,
@@ -855,7 +855,7 @@ export const MPRULES = {
     },
     'harmonies': {
         description: 'Harmonies - Nature Habitat Builder',
-        mechanics: ['Tile Placement', 'Pattern Building', 'Card Drafting'],
+        mechanics: ['Tile Placement', 'Polyomino', 'Card Drafting'],
         complexity: 'medium',
         glyph: GAME_ICONS.harmonies,
         enabled: true,
@@ -936,7 +936,7 @@ export const MPRULES = {
     },
     'parks': {
         description: 'Parks - National Park Hiking',
-        mechanics: ['Worker Placement', 'Set Collection', 'Solo'],
+        mechanics: ['Worker Placement', 'Set Collection'],
         complexity: 'high',
         glyph: GAME_ICONS.parks,
         enabled: true,
@@ -963,7 +963,7 @@ export const MPRULES = {
     },
     'jibberjabble': {
         description: 'Jibber Jabble - Letter-by-Letter Cooperative Clues',
-        mechanics: ['Cooperative', 'Word Game', 'Party'],
+        mechanics: ['Cooperative', 'Word Game', 'Team-Based'],
         complexity: 'low',
         glyph: GAME_ICONS.jibberjabble,
         enabled: true,
@@ -1098,7 +1098,7 @@ export const MPRULES = {
     },
     'whitehall': {
         description: 'Whitehall Mystery - Hidden-Movement Hunt Across Victorian London',
-        mechanics: ['Hidden Movement', 'Deduction', 'One vs Many'],
+        mechanics: ['Hidden Movement', 'Deduction', 'One vs Many', 'Team-Based'],
         complexity: 'medium',
         glyph: GAME_ICONS.whitehall,
         enabled: true,
@@ -1123,7 +1123,7 @@ export const MPRULES = {
     },
     'inhumanconditions': {
         description: 'Inhuman Conditions - 5-Minute Bureaucratic Robot Interrogation',
-        mechanics: ['Social Deduction', 'Hidden Role', 'Duel'],
+        mechanics: ['Deduction', 'Hidden Role', 'Duel'],
         complexity: 'low',
         glyph: GAME_ICONS.inhumanconditions,
         enabled: true,

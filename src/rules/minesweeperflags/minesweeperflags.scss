@@ -1,37 +1,37 @@
 /**
- * minesweeperflags.scss — Flat minimalist skin with a flat pastel minefield palette (DESIGN_GUIDE §4.1).
+ * minesweeperflags.scss — Flat minimalist skin with a clean, vibrant flat pastel minefield palette (DESIGN_GUIDE §4.1).
  *
- * Warm neutral panels with hairline borders, calm sage-mist hidden tiles, soft
- * pastel clue tints paired with dark matching-hue inks, player-accent pastel
- * flag tiles with distinct silhouettes, and bold coral-blush sea mines.
+ * Crisp white panels with light ice-slate hairlines, completely flat periwinkle-sky
+ * hidden tiles (no bevels or shadows), vibrant pastel clue tiles paired with rich
+ * matching-hue inks, luminous player-accent flag tiles with distinct silhouettes,
+ * and vibrant coral-pink sea mines.
  * Container-aware responsive layout for mobile touchscreens, debug split-panes,
  * and wide desktop displays. Scoped strictly under `.mf-*`.
  */
 
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap');
 
-$ink: #2d3340;
-$muted: #6c7585;
-$line: #e5dfd5;
+$ink: #1e293b;
+$muted: #64748b;
+$line: #dce4f2;
 $panel: #ffffff;
-$ground: #f6f3ed;
-$soft: #eeeae2;
-$board-frame: #e3ddd4;
+$ground: #f4f6fb;
+$soft: #eaf0fb;
+$board-frame: #eef2fa;
 
-$house: #4b6b8a;
-$house-dark: #3b5670;
-$amber: #c97316;
-$amber-dark: #a65c0d;
-$amber-bg: #fff3de;
-$mine-fill: #f9d5d1;
-$mine-bdr: #e7a49d;
-$mine-ink: #8b2622;
+$house: #3b82f6;
+$house-dark: #2563eb;
+$amber: #f59e0b;
+$amber-dark: #d97706;
+$amber-bg: #fef3c7;
+$mine-fill: #ffc9d4;
+$mine-bdr: #ff99ac;
+$mine-ink: #c81d45;
 
-$tile-hidden: #d5e0de;
-$tile-hidden-edge: #b7c8c5;
-$tile-hidden-hover: #c9d7d4;
-$tile-safe-assist: #e9e4db;
-$tile-empty: #f7f4ee;
+$tile-hidden: #c7dafc;
+$tile-hidden-hover: #b2cdfb;
+$tile-safe-assist: #e3ecfc;
+$tile-empty: #fafcff;
 
 $r: 16px;
 $spring: cubic-bezier(.2, .9, .3, 1.3);
@@ -157,7 +157,7 @@ $spring: cubic-bezier(.2, .9, .3, 1.3);
   touch-action: manipulation;
   transition: transform .14s ease, background .18s ease, opacity .18s ease;
 
-  &:hover:not(:disabled) { transform: translateY(-1px); background: #e5dfd5; }
+  &:hover:not(:disabled) { transform: translateY(-1px); background: #dce6f8; }
   &:active:not(:disabled) { transform: translateY(1px) scale(.98); }
   &:focus-visible { outline: 3px solid rgba($house, .65); outline-offset: 2px; }
   &:disabled { opacity: .42; cursor: default; }
@@ -176,8 +176,8 @@ $spring: cubic-bezier(.2, .9, .3, 1.3);
 
   &.tint {
     background: $amber-bg;
-    color: #7c4200;
-    &:hover:not(:disabled) { background: #fde6c1; }
+    color: #92400e;
+    &:hover:not(:disabled) { background: #fde68a; }
   }
 
   &.ghost {
@@ -272,15 +272,14 @@ $spring: cubic-bezier(.2, .9, .3, 1.3);
   font-weight: 800;
   font-size: 18px;
   font-variant-numeric: tabular-nums;
-  border: 1.5px solid transparent;
+  border: 0;
 
   &.hidden {
     background: $tile-hidden;
-    box-shadow: inset 0 -2px 0 $tile-hidden-edge;
   }
-  &.num-1 { background: #e9f4fc; color: #23649e; }
-  &.num-2 { background: #e8f6ee; color: #1f6e48; }
-  &.num-3 { background: #fceceb; color: #b43b37; }
+  &.num-1 { background: #d6ecff; color: #0b6bcb; }
+  &.num-2 { background: #cef3de; color: #0d824b; }
+  &.num-3 { background: #ffd8de; color: #d92647; }
 }
 
 .mf-hero-copy {
@@ -306,8 +305,8 @@ $spring: cubic-bezier(.2, .9, .3, 1.3);
   text-align: center;
 
   &.ready {
-    background: #e8f6ee;
-    color: #1f6e48;
+    background: #d1fae5;
+    color: #065f46;
     font-weight: 600;
   }
 }
@@ -342,11 +341,11 @@ $spring: cubic-bezier(.2, .9, .3, 1.3);
   gap: 3px;
   transition: border-color .16s ease, background .16s ease, transform .14s ease;
 
-  &:hover:not(:disabled) { border-color: #c2ccd6; transform: translateY(-1px); }
+  &:hover:not(:disabled) { border-color: #93c5fd; transform: translateY(-1px); }
   &:disabled { cursor: default; opacity: .9; }
 
   &.on {
-    background: #edf3f8;
+    background: #e8f1ff;
     border-color: $house;
     box-shadow: 0 0 0 2px rgba($house, .18);
   }
@@ -438,7 +437,7 @@ $spring: cubic-bezier(.2, .9, .3, 1.3);
   width: 44px;
   height: 26px;
   border-radius: 999px;
-  background: #d2ccc2;
+  background: #cbd5e1;
   padding: 3px;
   flex: 0 0 auto;
   display: inline-flex;
@@ -735,14 +734,12 @@ $spring: cubic-bezier(.2, .9, .3, 1.3);
     z-index: 4;
   }
 
-  // Hidden tile
+  // Hidden tile — completely flat vibrant pastel
   &.is-unknown {
     background: $tile-hidden;
-    box-shadow: inset 0 -2px 0 $tile-hidden-edge;
 
     &.is-assist-safe {
       background: $tile-safe-assist;
-      box-shadow: inset 0 -1.5px 0 #d6cfc3;
     }
   }
 
@@ -753,42 +750,39 @@ $spring: cubic-bezier(.2, .9, .3, 1.3);
     &.is-fresh { animation: mf-open .22s ease-out; }
   }
 
-  // Revealed clue numbers (soft pastel fill + dark same-hue ink)
+  // Revealed clue numbers (clean vibrant flat pastels + rich matching-hue inks)
   &.is-num {
     cursor: pointer;
     border-radius: 3.5px;
     &.is-fresh { animation: mf-open .22s ease-out; }
   }
-  &.num-1 { background: #e9f4fc; color: #23649e; }
-  &.num-2 { background: #e8f6ee; color: #1f6e48; }
-  &.num-3 { background: #fceceb; color: #b43b37; }
-  &.num-4 { background: #efeafc; color: #523e96; }
-  &.num-5 { background: #fbf0e6; color: #9c4814; }
-  &.num-6 { background: #e6f6f6; color: #176e70; }
-  &.num-7 { background: #eeecf4; color: #3c3252; }
-  &.num-8 { background: #eceef2; color: #4e5866; }
+  &.num-1 { background: #d6ecff; color: #0b6bcb; }
+  &.num-2 { background: #cef3de; color: #0d824b; }
+  &.num-3 { background: #ffd8de; color: #d92647; }
+  &.num-4 { background: #e5d8ff; color: #6d28d9; }
+  &.num-5 { background: #ffe3c2; color: #c85600; }
+  &.num-6 { background: #c8f4f4; color: #0b7e86; }
+  &.num-7 { background: #f8d4f4; color: #a21caf; }
+  &.num-8 { background: #dde3f0; color: #334155; }
 
-  // Flagged mine (owned by player 0 or 1)
+  // Flagged mine (completely flat vibrant player pastel)
   &.is-flag {
-    border-radius: 4.5px;
+    border-radius: 4px;
     &.owner-0 {
       background: var(--p0-fill);
-      box-shadow: inset 0 0 0 1.5px var(--p0-bdr);
     }
     &.owner-1 {
       background: var(--p1-fill);
-      box-shadow: inset 0 0 0 1.5px var(--p1-bdr);
     }
     &.is-fresh {
       animation: mf-plant .34s $spring;
     }
   }
 
-  // Unfound mine revealed at game over
+  // Unfound mine revealed at game over (completely flat vibrant coral-pink)
   &.is-mine {
     background: $mine-fill;
-    box-shadow: inset 0 0 0 1.5px $mine-bdr;
-    border-radius: 4.5px;
+    border-radius: 4px;
     animation: mf-open .28s ease-out;
   }
 
@@ -845,8 +839,6 @@ $spring: cubic-bezier(.2, .9, .3, 1.3);
     @media (hover: hover) and (pointer: fine) {
       &:hover {
         background: $tile-hidden-hover;
-        transform: translateY(-1px);
-        z-index: 2;
       }
     }
 
@@ -886,7 +878,7 @@ $spring: cubic-bezier(.2, .9, .3, 1.3);
   min-width: 4px;
   min-height: 4px;
   border-radius: 50%;
-  background: #a9a193;
+  background: #8faee8;
 }
 
 .mf-clue-banner {
@@ -896,9 +888,9 @@ $spring: cubic-bezier(.2, .9, .3, 1.3);
   gap: 8px;
   padding: 6px 10px;
   border-radius: 10px;
-  background: #fdf6e7;
-  border: 1px solid #ecd6a8;
-  color: #6f4908;
+  background: #fef3c7;
+  border: 1px solid #fcd34d;
+  color: #92400e;
   font-size: 12.5px;
   font-weight: 600;
   animation: mf-rise .18s ease-out;
@@ -969,12 +961,12 @@ $spring: cubic-bezier(.2, .9, .3, 1.3);
   font-variant-numeric: tabular-nums;
 
   &.streak {
-    background: #ffefc9;
-    color: #7c4700;
+    background: #fef3c7;
+    color: #92400e;
   }
   &.blind {
-    background: #efeafc;
-    color: #523e96;
+    background: #ede9fe;
+    color: #6d28d9;
   }
   &.safe {
     background: $soft;
@@ -995,12 +987,12 @@ $spring: cubic-bezier(.2, .9, .3, 1.3);
 
   &.is-mine {
     border-color: rgba($house, .45);
-    background: #f6f9fc;
+    background: #eff6ff;
   }
 
   &.is-bomb {
     border-color: rgba($amber, .65);
-    background: #fff9ee;
+    background: #fffbeb;
   }
 }
 
@@ -1290,7 +1282,7 @@ $spring: cubic-bezier(.2, .9, .3, 1.3);
   align-items: center;
   gap: 8px;
   padding: 6px 4px;
-  border-bottom: 1px solid #f0ece4;
+  border-bottom: 1px solid #eef2f8;
 
   &:last-child { border-bottom: 0; }
 
@@ -1348,8 +1340,8 @@ $spring: cubic-bezier(.2, .9, .3, 1.3);
     background: $ground;
     font-size: 13px;
 
-    &.is-hit { background: #f4f8f5; }
-    &.is-bomb { background: #fff7e8; }
+    &.is-hit { background: #ecfdf5; }
+    &.is-bomb { background: #fffbeb; }
   }
 }
 
@@ -1405,16 +1397,16 @@ $spring: cubic-bezier(.2, .9, .3, 1.3);
   flex: 0 0 auto;
 
   &.num {
-    background: #fceceb;
-    border-color: #f0c2be;
-    color: #b43b37;
+    background: #ffd8de;
+    border-color: #fda4af;
+    color: #d92647;
     font-size: 20px;
     font-weight: 800;
   }
 
   &.soft {
-    background: #eef2f6;
-    border-color: #d7e0ea;
+    background: #e8f1ff;
+    border-color: #bfdbfe;
   }
 }
 
@@ -1424,7 +1416,7 @@ $spring: cubic-bezier(.2, .9, .3, 1.3);
   justify-content: space-between;
   gap: 12px;
   padding-top: 6px;
-  border-top: 1px solid #f0ece4;
+  border-top: 1px solid #eef2f8;
 
   &:first-of-type {
     padding-top: 0;

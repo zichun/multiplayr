@@ -187,7 +187,7 @@ export const MoveLine: React.FC<{
                 {move.cellsOpened > 1 ? ` (+${move.cellsOpened} safe tiles)` : ' (safe)'}
             </span>
             <span className="mf-move-pill safe">
-                <Icon id="safe" size={12} color="#4d5768" bg="#ece8df" />
+                <Icon id="safe" size={12} color="#475569" bg="#eaf0fb" />
                 {move.cascade ? 'cascade' : 'pass'}
             </span>
         </span>
@@ -515,13 +515,13 @@ export const ScoreSparkline: React.FC<{
     return (
         <div className="mf-sparkline-wrap">
             <svg viewBox={`0 0 ${W} ${H}`} className="mf-sparkline" role="img" aria-label={`Score progression chart: ${name0} vs ${name1}`}>
-                <line x1={padL} y1={targetY} x2={W - padR} y2={targetY} stroke="#d5cec2" strokeDasharray="4 4" strokeWidth="1.2" />
-                <text x={padL - 5} y={targetY + 3.5} textAnchor="end" fontSize="9.5" fill="#7c766d" fontWeight="700">{target}</text>
+                <line x1={padL} y1={targetY} x2={W - padR} y2={targetY} stroke="#cbd5e1" strokeDasharray="4 4" strokeWidth="1.2" />
+                <text x={padL - 5} y={targetY + 3.5} textAnchor="end" fontSize="9.5" fill="#64748b" fontWeight="700">{target}</text>
 
-                <line x1={padL} y1={padT + plotH} x2={W - padR} y2={padT + plotH} stroke="#e5dfd5" strokeWidth="1.2" />
-                <text x={padL - 5} y={padT + plotH + 3} textAnchor="end" fontSize="9.5" fill="#9a9389">0</text>
-                <text x={padL} y={H - 5} textAnchor="start" fontSize="9.5" fill="#9a9389">Start</text>
-                <text x={W - padR} y={H - 5} textAnchor="end" fontSize="9.5" fill="#9a9389">Move {pts.length - 1}</text>
+                <line x1={padL} y1={padT + plotH} x2={W - padR} y2={padT + plotH} stroke="#dce4f2" strokeWidth="1.2" />
+                <text x={padL - 5} y={padT + plotH + 3} textAnchor="end" fontSize="9.5" fill="#94a3b8">0</text>
+                <text x={padL} y={H - 5} textAnchor="start" fontSize="9.5" fill="#94a3b8">Start</text>
+                <text x={W - padR} y={H - 5} textAnchor="end" fontSize="9.5" fill="#94a3b8">Move {pts.length - 1}</text>
 
                 <polyline fill="none" stroke={accent0} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" points={poly0} />
                 <polyline fill="none" stroke={accent1} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" points={poly1} />

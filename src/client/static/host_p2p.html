@@ -303,12 +303,72 @@
                 gap: 16px;
             }
             .filter-group .filter-bar__label {
+                display: block;
                 margin: 0;
                 padding-top: 11px;
             }
+            .filter-group--search {
+                margin-bottom: 18px;
+            }
+            .search-field {
+                position: relative;
+                width: 100%;
+                max-width: 460px;
+            }
+            .search-field__icon {
+                position: absolute;
+                left: 16px;
+                top: 50%;
+                transform: translateY(-50%);
+                color: var(--ink-soft);
+                font-size: 0.9rem;
+                pointer-events: none;
+            }
+            .search-field__input {
+                width: 100%;
+                font-family: 'Inter', sans-serif;
+                font-size: 0.95rem;
+                font-weight: 500;
+                color: var(--ink);
+                background: var(--surface);
+                border: 2px solid var(--hairline);
+                border-radius: 999px;
+                padding: 9px 40px 9px 40px;
+                outline: none;
+                transition: border-color 0.15s ease, background-color 0.15s ease;
+            }
+            .search-field__input::placeholder {
+                color: var(--ink-soft);
+                opacity: 0.7;
+            }
+            .search-field__input:focus {
+                border-color: var(--ink);
+            }
+            .search-field__clear {
+                position: absolute;
+                right: 8px;
+                top: 50%;
+                transform: translateY(-50%);
+                width: 26px;
+                height: 26px;
+                border: none;
+                border-radius: 50%;
+                background: transparent;
+                color: var(--ink-soft);
+                font-size: 1.15rem;
+                line-height: 1;
+                cursor: pointer;
+                display: none;
+                align-items: center;
+                justify-content: center;
+                transition: background-color 0.15s ease, color 0.15s ease;
+            }
+            .search-field__clear.is-visible { display: flex; }
+            .search-field__clear:hover { background: var(--ink); color: var(--cream); }
             @media (max-width: 640px) {
                 .filter-group { grid-template-columns: 1fr; gap: 10px; }
                 .filter-group .filter-bar__label { padding-top: 0; }
+                .search-field { max-width: none; }
             }
 
             /* Complexity meter: three rising bars, filled up to the level. */
@@ -542,6 +602,27 @@
             </div>
 
             <div id="saved-games" class="saved-games" style="display: none;"></div>
+
+            <div id="game-search" class="filter-group filter-group--search" style="display: none;">
+                <label class="filter-bar__label" for="game-search-input">Search</label>
+                <div class="search-field">
+                    <i class="fa fa-search search-field__icon" aria-hidden="true"></i>
+                    <input
+                        id="game-search-input"
+                        type="text"
+                        class="search-field__input"
+                        placeholder="Search by game name, description, or mechanic…"
+                        autocomplete="off"
+                        spellcheck="false"
+                    />
+                    <button
+                        id="game-search-clear"
+                        type="button"
+                        class="search-field__clear"
+                        aria-label="Clear search"
+                    >&times;</button>
+                </div>
+            </div>
 
             <div id="mechanic-filter" class="filter-bar"></div>
 

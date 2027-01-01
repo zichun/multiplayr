@@ -75,20 +75,20 @@ const LobbyHero: React.FC = () => {
         <div className="mf-hero" aria-hidden="true">
             <div className="mf-hero-grid">
                 <span className="mf-hero-cell num-1">1</span>
-                <span className="mf-hero-cell flag" style={{ background: t0.fill, borderColor: t0.border }}>
+                <span className="mf-hero-cell flag" style={{ background: t0.fill }}>
                     <Icon id="flag_pennant" size={26} color={t0.ink} bg={t0.fill} />
                 </span>
                 <span className="mf-hero-cell num-2">2</span>
 
                 <span className="mf-hero-cell num-2">2</span>
-                <span className="mf-hero-cell mine" style={{ background: MF_PALETTE.mineFill, borderColor: '#eab0aa' }}>
+                <span className="mf-hero-cell mine" style={{ background: MF_PALETTE.mineFill }}>
                     <Icon id="mine" size={28} color={MF_PALETTE.mineInk} bg={MF_PALETTE.mineFill} />
                 </span>
                 <span className="mf-hero-cell num-1">1</span>
 
                 <span className="mf-hero-cell hidden" />
                 <span className="mf-hero-cell num-3">3</span>
-                <span className="mf-hero-cell flag" style={{ background: t1.fill, borderColor: t1.border }}>
+                <span className="mf-hero-cell flag" style={{ background: t1.fill }}>
                     <Icon id="flag_swallowtail" size={26} color={t1.ink} bg={t1.fill} />
                 </span>
             </div>
@@ -151,8 +151,8 @@ const BombOption: React.FC<{
             disabled={!onToggle}
             onClick={onToggle ? () => { sfx.tap(); onToggle(!enabled); } : undefined}
         >
-            <span className="mf-toggle-icon" style={{ background: enabled ? '#fff1d9' : MF_PALETTE.soft }}>
-                <Icon id="bomb" size={22} color={enabled ? '#8f4700' : MF_PALETTE.muted} bg={enabled ? '#fff1d9' : MF_PALETTE.soft} />
+            <span className="mf-toggle-icon" style={{ background: enabled ? '#fef3c7' : MF_PALETTE.soft }}>
+                <Icon id="bomb" size={22} color={enabled ? '#b45309' : MF_PALETTE.muted} bg={enabled ? '#fef3c7' : MF_PALETTE.soft} />
             </span>
             <span className="mf-toggle-copy">
                 <b>5×5 Trailing Bomb</b>

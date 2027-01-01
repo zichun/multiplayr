@@ -61,8 +61,8 @@ export const MinesweeperRulesView: React.FC = () => {
                 </div>
 
                 <div className="mf-rule-row">
-                    <span className="mf-rule-swatch" style={{ background: '#fff3e0', borderColor: '#f2c179' }}>
-                        <Icon id="bomb" size={24} color="#8f4700" bg="#fff3e0" />
+                    <span className="mf-rule-swatch" style={{ background: '#fef3c7', borderColor: '#fcd34d' }}>
+                        <Icon id="bomb" size={24} color="#b45309" bg="#fef3c7" />
                     </span>
                     <div>
                         <b>5×5 Trailing Bomb (optional variant)</b>
@@ -77,7 +77,7 @@ export const MinesweeperRulesView: React.FC = () => {
                 <h3>Touch &amp; mobile tips</h3>
                 <div className="mf-rule-row">
                     <span className="mf-rule-swatch soft">
-                        <Icon id="target" size={22} color={MF_PALETTE.house} bg="#eef2f6" />
+                        <Icon id="target" size={22} color={MF_PALETTE.house} bg="#e8f1ff" />
                     </span>
                     <div>
                         <b>Safe tap vs Quick tap</b>
@@ -88,7 +88,7 @@ export const MinesweeperRulesView: React.FC = () => {
                 </div>
                 <div className="mf-rule-row">
                     <span className="mf-rule-swatch soft">
-                        <Icon id="zoom_in" size={22} color={MF_PALETTE.house} bg="#eef2f6" />
+                        <Icon id="zoom_in" size={22} color={MF_PALETTE.house} bg="#e8f1ff" />
                     </span>
                     <div>
                         <b>Zoom, pan, and clue check</b>
@@ -98,7 +98,7 @@ export const MinesweeperRulesView: React.FC = () => {
                     </div>
                 </div>
                 <div className="mf-rule-row">
-                    <span className="mf-rule-swatch" style={{ background: MF_PALETTE.mineFill, borderColor: '#e9ada6' }}>
+                    <span className="mf-rule-swatch" style={{ background: MF_PALETTE.mineFill, borderColor: '#ff99ac' }}>
                         <Icon id="mine" size={22} color={MF_PALETTE.mineInk} bg={MF_PALETTE.mineFill} />
                     </span>
                     <div>

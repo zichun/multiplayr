@@ -141,7 +141,7 @@ $(() => {
     function hostInRoom(ruleName: string, roomId: string) {
         const displayRoomId = roomId.startsWith('mp-') ? roomId.substring(3) : roomId;
         $('#room-info').text('Starting ' + prettyRuleName(ruleName) + ' in room ' + displayRoomId + '…');
-        $('#saved-games, #mechanic-filter, #rules, #actions').hide();
+        $('#saved-games, #game-search, #mechanic-filter, #rules, #actions').hide();
 
         transportOpts.customPeerId = roomId;
         transport = new _mplib.WebRTCTransport(
@@ -180,7 +180,7 @@ $(() => {
 
         const displayRoomId = roomId.startsWith('mp-') ? roomId.substring(3) : roomId;
         $('#room-info').text('Resuming ' + prettyRuleName(ruleName) + ' in room ' + displayRoomId + '…');
-        $('#saved-games, #mechanic-filter, #rules, #actions').hide();
+        $('#saved-games, #game-search, #mechanic-filter, #rules, #actions').hide();
 
         transportOpts.customPeerId = savedClientId;
         transport = new _mplib.WebRTCTransport(
@@ -373,13 +373,42 @@ $(() => {
         });
     }
 
-    // Filters. Mechanics are OR'd together; the three groups are AND'd.
+    // Filters. Mechanics are OR'd together; the groups are AND'd.
+    //   searchQuery      — free-text query matched against name, description, and mechanics
     //   activePlayers    — table size; null = any. PLAYER_MAX means "that many or more".
     //   activeComplexity — empty = any weight
     //   activeMechanics  — empty = any mechanic
     const activeMechanics: { [mechanic: string]: boolean } = {};
     const activeComplexity: { [level: string]: boolean } = {};
     let activePlayers: number | null = null;
+    let searchQuery = '';
+
+    function normalizeSearchText(str: string) {
+        return str
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase();
+    }
+
+    $('#game-search-input').on('input', function () {
+        searchQuery = String($(this).val() || '');
+        $('#game-search-clear').toggleClass('is-visible', searchQuery.length > 0);
+        renderGameBrowser();
+    }).on('keydown', (ev) => {
+        if (ev.key === 'Escape' && searchQuery.length > 0) {
+            searchQuery = '';
+            $('#game-search-input').val('');
+            $('#game-search-clear').removeClass('is-visible');
+            renderGameBrowser();
+        }
+    });
+
+    $('#game-search-clear').on('click', () => {
+        searchQuery = '';
+        $('#game-search-input').val('').trigger('focus');
+        $('#game-search-clear').removeClass('is-visible');
+        renderGameBrowser();
+    });
 
     const PLAYER_MAX = 8;
     const COMPLEXITY_LEVELS = [
@@ -405,9 +434,24 @@ $(() => {
     }
 
     function hasAnyFilter() {
-        return activePlayers !== null ||
+        return searchQuery.trim().length > 0 ||
+            activePlayers !== null ||
             selectedKeys(activeComplexity).length > 0 ||
             selectedKeys(activeMechanics).length > 0;
+    }
+
+    function matchesSearch(g: GameEntry) {
+        const trimmed = searchQuery.trim();
+        if (!trimmed) {
+            return true;
+        }
+        const tokens = normalizeSearchText(trimmed).split(/\s+/).filter(Boolean);
+        const haystack = normalizeSearchText([
+            g.name,
+            g.rule.description || '',
+            ...(g.rule.mechanics || [])
+        ].join(' '));
+        return tokens.every((t) => haystack.indexOf(t) !== -1);
     }
 
     function matchesPlayers(g: GameEntry) {
@@ -435,6 +479,7 @@ $(() => {
             .filter((g) => !g.rule.debug && g.rule.enabled !== false)
             .sort((a, b) => a.name.localeCompare(b.name));
 
+        $('#game-search').show();
         renderFilterBar(games);
         renderGrid(games);
     }
@@ -470,9 +515,9 @@ $(() => {
 
         // Each group's counts honour the *other* groups' filters, so a count
         // tells you how many games that chip would leave on screen.
-        const forPlayers = games.filter((g) => matchesComplexity(g) && matchesMechanics(g));
-        const forComplexity = games.filter((g) => matchesPlayers(g) && matchesMechanics(g));
-        const forMechanics = games.filter((g) => matchesPlayers(g) && matchesComplexity(g));
+        const forPlayers = games.filter((g) => matchesSearch(g) && matchesComplexity(g) && matchesMechanics(g));
+        const forComplexity = games.filter((g) => matchesSearch(g) && matchesPlayers(g) && matchesMechanics(g));
+        const forMechanics = games.filter((g) => matchesSearch(g) && matchesPlayers(g) && matchesComplexity(g));
 
         // ----- Players -----
         const $players = makeGroup($bar, 'Players');
@@ -542,6 +587,9 @@ $(() => {
     }
 
     function clearAllFilters() {
+        searchQuery = '';
+        $('#game-search-input').val('');
+        $('#game-search-clear').removeClass('is-visible');
         activePlayers = null;
         Object.keys(activeComplexity).forEach((k) => delete activeComplexity[k]);
         Object.keys(activeMechanics).forEach((k) => delete activeMechanics[k]);
@@ -560,7 +608,7 @@ $(() => {
 
     function renderGrid(games: GameEntry[]) {
         const $grid = $('#rules').empty();
-        const visible = games.filter((g) => matchesPlayers(g) && matchesComplexity(g) && matchesMechanics(g));
+        const visible = games.filter((g) => matchesSearch(g) && matchesPlayers(g) && matchesComplexity(g) && matchesMechanics(g));
 
         const $summary = $('<div class="grid-summary" />').appendTo($grid);
         $('<span />')
