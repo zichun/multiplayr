@@ -318,18 +318,16 @@ export const MPRULES = {
     },
     'minesweeperflags': {
         description: 'Minesweeper Flags',
-        rules: ['gameshell', 'minesweeperflags'],
+        rules: ['lobby', 'gameshell', 'minesweeperflags'],
         rule: MinesweeperFlagsRule,
-        icon: '🚩',
         minPlayers: 2,
         maxPlayers: 2
     },
     'minesweeperflags-debug': {
         description: 'Minesweeper Flags (Debug)',
         debug: true,
-        rules: ['gameshell', 'minesweeperflags', 'debugger'],
+        rules: ['lobby', 'gameshell', 'minesweeperflags', 'debugger'],
         rule: MinesweeperFlagsDebugger,
-        icon: '🚩',
         minPlayers: 2,
         maxPlayers: 2
     },

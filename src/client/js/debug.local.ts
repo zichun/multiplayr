@@ -22,7 +22,7 @@ const DEFAULT_CLIENTS: Record<string, number> = {
     coup: 6,
     theoddone: 8,
     decrypto: 8,
-    minesweeperflags: 2,
+    minesweeperflags: 1,
     tictactoepoker: 2,
     ito: 4,
     drawing: 4,

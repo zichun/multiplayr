@@ -134,10 +134,13 @@ export const GAME_ICONS: Record<string, IconObject> = {
         S('tooth2', 'rectangle', 73, 61, 0.1, 0.2, 42)
     ]),
 
-    // 🚩 Minesweeper Flags — flag on a pole
+    // Minesweeper Flags — bold pennant flag on sturdy pole with plinth base
     minesweeperflags: icon('flag', [
-        S('pole', 'rectangle', 36, 50, 0.09, 1.5),
-        S('flag', 'triangle', 55, 36, 0.62, 0.9, 90)
+        S('finial', 'circle', 25, 16, 0.22, 0.22),
+        S('pole', 'rectangle', 25, 51, 0.18, 1.38),
+        S('base', 'bezier', 0, 0, 1, 1, 0, 'primary', { customPath: 'M 12 88 C 12 82 17 79 25 79 C 33 79 38 82 38 88 L 40 91 L 10 91 Z' }),
+        S('pennant', 'bezier', 0, 0, 1, 1, 0, 'primary', { customPath: 'M 29 15 L 89 35 L 29 56 Z' }),
+        CUT('dot', 'circle', 44, 35, 0.22, 0.22)
     ]),
 
     // ❌ Tic-tac-toe Poker — grid + X + O

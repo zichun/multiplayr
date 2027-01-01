@@ -3,14 +3,39 @@ import { BoardEl } from './minesweeper';
 
 import { MultiplayrAI } from '../../common/interfaces';
 
+function resolveAiBoard(props: MinesweeperflagsViewPropsInterface) {
+    if (!props) return null;
+    if (props.game && props.game.board) {
+        return {
+            board: props.game.board,
+            turn: props.game.turn,
+            player: props.game.myIndex,
+            winner: props.game.winner,
+            mines: props.game.mines,
+            scores: props.game.scores
+        };
+    }
+    if (props.board && typeof props.turn === 'number' && typeof props.player === 'number') {
+        return {
+            board: props.board,
+            turn: props.turn,
+            player: props.player,
+            winner: typeof props.winner === 'number' ? props.winner : -1,
+            mines: typeof props.mines === 'number' ? props.mines : 51,
+            scores: props.scores || [0, 0]
+        };
+    }
+    return null;
+}
+
 export class MinesweeperflagsAI implements MultiplayrAI {
 
     public onPropsChange(props: MinesweeperflagsViewPropsInterface) {
-        if (props.turn === props.player &&
-            props.winner === -1) {
-
-            const rows = props.board.length;
-            const cols = props.board[0].length;
+        const s = resolveAiBoard(props);
+        if (!s) return;
+        if (s.turn === s.player && s.winner === -1) {
+            const rows = s.board.length;
+            const cols = s.board[0].length;
 
             let r = 0;
             let c = 0;
@@ -18,7 +43,7 @@ export class MinesweeperflagsAI implements MultiplayrAI {
             do {
                 r = Math.floor(Math.random() * rows);
                 c = Math.floor(Math.random() * cols);
-            } while (props.board[r][c].el !== BoardEl.Unknown)
+            } while (s.board[r][c].el !== BoardEl.Unknown);
 
             props.MP.make_move(r, c);
         }
@@ -28,10 +53,10 @@ export class MinesweeperflagsAI implements MultiplayrAI {
 export class MinesweeperflagsAIBasic implements MultiplayrAI {
 
     public onPropsChange(props: MinesweeperflagsViewPropsInterface) {
-        if (props.turn === props.player &&
-            props.winner === -1) {
-
-            const board = props.board;
+        const s = resolveAiBoard(props);
+        if (!s) return;
+        if (s.turn === s.player && s.winner === -1) {
+            const board = s.board;
             const rows = board.length;
             const cols = board[0].length;
 
@@ -43,20 +68,19 @@ export class MinesweeperflagsAIBasic implements MultiplayrAI {
                     }
                 }
             }
-            const mines_left = props.mines - props.scores[0] - props.scores[1];
+            const mines_left = s.mines - s.scores[0] - s.scores[1];
             const base_probability = total_empty === 0 ? 2 * rows * cols : mines_left / total_empty;
             const probability = Array.from(Array(rows), () => Array.from(Array(cols), () => base_probability));
 
             const cnt_around = (row: number, col: number) => {
                 let mines = 0;
-                const empties = [];
+                const empties: [number, number][] = [];
                 for (let rd = -1; rd <= 1; ++rd) {
                     for (let cd = -1; cd <= 1; ++cd) {
                         const r = row + rd;
                         const c = col + cd;
 
-                        if (r < 0 || r >= rows ||
-                            c < 0 || c >= cols) {
+                        if (r < 0 || r >= rows || c < 0 || c >= cols) {
                             continue;
                         }
                         if (board[r][c].el === BoardEl.Mine) {
@@ -66,22 +90,16 @@ export class MinesweeperflagsAIBasic implements MultiplayrAI {
                         }
                     }
                 }
-                return {
-                    mines: mines,
-                    empties: empties
-                };
+                return { mines, empties };
             };
 
             const mark_around = (row: number, col: number, new_prob: number) => {
                 for (let rd = -1; rd <= 1; ++rd) {
                     for (let cd = -1; cd <= 1; ++cd) {
-                        if (row + rd < 0 || row + rd >= rows ||
-                            col + cd < 0 || col + cd >= cols) {
+                        if (row + rd < 0 || row + rd >= rows || col + cd < 0 || col + cd >= cols) {
                             continue;
                         }
-                        if (rd === 0 && cd === 0) {
-                            continue;
-                        }
+                        if (rd === 0 && cd === 0) continue;
                         if (new_prob === 0 || probability[row + rd][col + cd] === 0) {
                             probability[row + rd][col + cd] = 0;
                         } else {
@@ -91,51 +109,21 @@ export class MinesweeperflagsAIBasic implements MultiplayrAI {
                 }
             };
 
-            for (let r = 0; r < rows; ++r) {
-                for (let c = 0; c < cols; ++c) {
-                    if (board[r][c].el !== BoardEl.Unknown && board[r][c].el !== BoardEl.Empty &&
-                        board[r][c].el !== BoardEl.Mine)
-                    {
-                        const around = cnt_around(r, c);
-                        const mines_around = around.mines;
-                        const empties = around.empties;
-
-                        const left = (board[r][c].el as number) - mines_around;
-                        let prob = base_probability;
-                        if (empties.length === 0) {
-                            prob = 0;
-                        } else {
-                            prob = left / empties.length;
+            for (let pass = 0; pass < 2; ++pass) {
+                for (let r = 0; r < rows; ++r) {
+                    for (let c = 0; c < cols; ++c) {
+                        if (board[r][c].el !== BoardEl.Unknown && board[r][c].el !== BoardEl.Empty &&
+                            board[r][c].el !== BoardEl.Mine) {
+                            const around = cnt_around(r, c);
+                            const left = (board[r][c].el as number) - around.mines;
+                            const prob = around.empties.length === 0 ? 0 : left / around.empties.length;
+                            mark_around(r, c, prob);
                         }
-                        mark_around(r, c, prob);
                     }
                 }
             }
 
-            // recount
-            for (let r = 0; r < rows; ++r) {
-                for (let c = 0; c < cols; ++c) {
-                    if (board[r][c].el !== BoardEl.Unknown && board[r][c].el !== BoardEl.Empty &&
-                        board[r][c].el !== BoardEl.Mine)
-                    {
-                        const around = cnt_around(r, c);
-                        const mines_around = around.mines;
-                        const empties = around.empties;
-
-                        const left = (board[r][c].el as number) - mines_around;
-                        let probability = base_probability;
-                        if (empties.length === 0) {
-                            probability = 0;
-                        } else {
-                            probability = left / empties.length;
-                        }
-                        mark_around(r, c, probability);
-                    }
-                }
-            }
-
-            // find best probability square
-            let best_probability = 0;
+            let best_probability = -1;
             let br = 0;
             let bc = 0;
 
@@ -143,12 +131,6 @@ export class MinesweeperflagsAIBasic implements MultiplayrAI {
                 for (let c = 0; c < cols; ++c) {
                     if (board[r][c].el === BoardEl.Unknown) {
                         if (probability[r][c] >= best_probability) {
-/*                            if (best_probability === probability[r][c]) {
-                                if (Math.floor(Math.random() * 4) > 0) {
-                                    continue;
-                                }
-                            }*/
-
                             best_probability = probability[r][c];
                             br = r;
                             bc = c;

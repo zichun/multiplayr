@@ -72,16 +72,15 @@ export const MPRULES = {
         complexity: 'low',
         glyph: GAME_ICONS.minesweeperflags,
         enabled: true,
-        rules: ['gameshell', 'minesweeperflags'],
+        rules: ['lobby', 'gameshell', 'minesweeperflags'],
         rule: () => import('./minesweeperflags/minesweeperflags').then(m => m.MinesweeperFlagsRule),
-        icon: '🚩',
         minPlayers: 2,
         maxPlayers: 2
     },
     'minesweeperflags-debug': {
         description: 'Minesweeper Flags (Debug)',
         debug: true,
-        rules: ['gameshell', 'minesweeperflags', 'debugger'],
+        rules: ['lobby', 'gameshell', 'minesweeperflags', 'debugger'],
         rule: () => Promise.all([
             import('./debugger/debugger'),
             import('./minesweeperflags/minesweeperflags')
@@ -89,7 +88,6 @@ export const MPRULES = {
             HistoryBufferSize: 10,
             HistoryInSessionStorage: true
         })),
-        icon: '🚩',
         minPlayers: 2,
         maxPlayers: 2
     },
